@@ -176,7 +176,7 @@ theorem concat_proof
   · exact h2 member ‹member ∈ l2›
 
 -- This simple arithmetic fact was surprisingly annoying.
-theorem composite_div_prime_has_other_factor
+theorem composite_div_prime_has_nontrivial_factor
     {n : Nat}
     (hn : Composite n)
     {p : Nat}
@@ -205,23 +205,26 @@ theorem composite_div_prime_has_other_factor
 
 theorem number_has_prime_decomp
     (n : Nat)
-    (bound : n > 1)
+    (bound : n > 0)
     : ∃ ps : List Nat, (ps.prod = n) ∧ (∀ p ∈ ps, Prime p) := by
-  by_cases Prime n
-  exact ⟨[n], List.prod_singleton, singleton_proof n ‹Prime n›⟩
-  have h : Composite n := ⟨bound, ‹¬ Prime n›⟩
-  let ⟨(p, r), hEq, hPrime, hLt⟩ := composite_has_prime_coeff n h
-  have rBound : r > 1 := composite_div_prime_has_other_factor h hPrime hEq
+  by_cases bound : n > 1
+  · by_cases Prime n
+    exact ⟨[n], List.prod_singleton, singleton_proof n ‹Prime n›⟩
+    have h : Composite n := ⟨bound, ‹¬ Prime n›⟩
+    let ⟨(p, r), hEq, hPrime, hLt⟩ := composite_has_prime_coeff n h
+    have rBound : r > 1 := composite_div_prime_has_nontrivial_factor h hPrime hEq
 
-  let pList : List Nat := [p]
-  have pProd : pList.prod = p := List.prod_singleton
-  have pAllPrimes : ∀ p ∈ pList, Prime p := singleton_proof p hPrime
+    let pList : List Nat := [p]
+    have pProd : pList.prod = p := List.prod_singleton
+    have pAllPrimes : ∀ p ∈ pList, Prime p := singleton_proof p hPrime
 
-  let ⟨rList, rProd, rAllPrimes⟩ := number_has_prime_decomp r rBound
+    let ⟨rList, rProd, rAllPrimes⟩ := number_has_prime_decomp r (by omega)
 
-  let out : List Nat := pList ++ rList
-  have outPrime := concat_proof pList pAllPrimes rList rAllPrimes
-  have : out.prod = pList.prod * rList.prod := List.prod_append
-  have : out.prod = p * r := rProd ▸ (pProd ▸ this)
-  have : out.prod = n := hEq ▸ this
-  exact ⟨out, this, outPrime⟩
+    let out : List Nat := pList ++ rList
+    have outPrime := concat_proof pList pAllPrimes rList rAllPrimes
+    have : out.prod = pList.prod * rList.prod := List.prod_append
+    have : out.prod = p * r := rProd ▸ (pProd ▸ this)
+    have : out.prod = n := hEq ▸ this
+    exact ⟨out, this, outPrime⟩
+  · have eq1 : n = 1 := by omega
+    exact ⟨[], by simp [eq1], by simp⟩
