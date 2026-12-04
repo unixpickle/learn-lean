@@ -203,30 +203,25 @@ theorem composite_div_prime_has_other_factor
     · trivial
   omega
 
-theorem composite_has_prime_decomp
+theorem number_has_prime_decomp
     (n : Nat)
-    (h : Composite n)
+    (bound : n > 1)
     : ∃ ps : List Nat, (ps.prod = n) ∧ (∀ p ∈ ps, Prime p) := by
+  by_cases Prime n
+  exact ⟨[n], List.prod_singleton, singleton_proof n ‹Prime n›⟩
+  have h : Composite n := ⟨bound, ‹¬ Prime n›⟩
   let ⟨(p, r), hEq, hPrime, hLt⟩ := composite_has_prime_coeff n h
+  have rBound : r > 1 := composite_div_prime_has_other_factor h hPrime hEq
+
   let pList : List Nat := [p]
   have pProd : pList.prod = p := List.prod_singleton
   have pAllPrimes : ∀ p ∈ pList, Prime p := singleton_proof p hPrime
-  by_cases Prime r
-  · let rList : List Nat := [r]
-    let rProd : rList.prod = r := List.prod_singleton
-    let rAllPrimes : ∀ p ∈ rList, Prime p := singleton_proof r (by assumption)
-    let pair : List Nat := pList ++ rList
-    have pairPrime : ∀ p ∈ pair, Prime p := concat_proof pList pAllPrimes rList rAllPrimes
-    have : pair.prod = pList.prod * rList.prod := List.prod_append
-    have : pair.prod = p * r := rProd ▸ (pProd ▸ this)
-    have : pair.prod = n := hEq ▸ this
-    exact ⟨pair, this, pairPrime⟩
-  · have rG1 : r > 1 := composite_div_prime_has_other_factor h hPrime hEq
-    let ⟨rList, rProd, rAllPrimes⟩ := composite_has_prime_decomp r ⟨rG1, ‹¬ Prime r›⟩
-    let pair : List Nat := pList ++ rList
-    -- TODO: cleanup all this duplicate code
-    have pairPrime : ∀ p ∈ pair, Prime p := concat_proof pList pAllPrimes rList rAllPrimes
-    have : pair.prod = pList.prod * rList.prod := List.prod_append
-    have : pair.prod = p * r := rProd ▸ (pProd ▸ this)
-    have : pair.prod = n := hEq ▸ this
-    exact ⟨pair, this, pairPrime⟩
+
+  let ⟨rList, rProd, rAllPrimes⟩ := number_has_prime_decomp r rBound
+
+  let out : List Nat := pList ++ rList
+  have outPrime := concat_proof pList pAllPrimes rList rAllPrimes
+  have : out.prod = pList.prod * rList.prod := List.prod_append
+  have : out.prod = p * r := rProd ▸ (pProd ▸ this)
+  have : out.prod = n := hEq ▸ this
+  exact ⟨out, this, outPrime⟩
