@@ -1,9 +1,13 @@
 def Divides (a : Nat) (b : Nat) : Prop :=
   ∃ x : Nat, (x ≤ b) ∧ a * x = b
 
-instance (a b : Nat) : Decidable (Divides a b) := by
-  unfold Divides
-  infer_instance
+def Prime (n : Nat) : Prop :=
+  n > 1 ∧ (∀ x : Nat, (1 < x ∧ x < n) → ¬ Divides x n)
+
+def Composite (n : Nat) : Prop := (n > 1) ∧ (¬ Prime n)
+
+def SmallestDivisor (x : Nat) (n : Nat) : Prop :=
+  (x > 1) ∧ (Divides x n) ∧ (∀ y : Nat, (y > 1) ∧ (Divides y n) → y ≥ x)
 
 theorem zero_divides_only_zero (a : Nat) (h : Divides 0 a) : a = 0 := by
   let ⟨x, hx⟩ := h
@@ -43,14 +47,6 @@ theorem divides_trans {a b c : Nat} (h1 : Divides a b) (h2 : Divides b c) : (Div
         rw [(Nat.add_mul aMin1 1 (k1 * k2))] at hBound -- distribute
         have hLt : (k1 * k2) ≤ c := by omega
         exact ⟨k1 * k2, ⟨hLt, h3⟩⟩
-
-def Prime (n : Nat) : Prop :=
-  n > 1 ∧ (∀ x : Nat, (1 < x ∧ x < n) → ¬ Divides x n)
-
-def Composite (n : Nat) : Prop := (n > 1) ∧ (¬ Prime n)
-
-def SmallestDivisor (x : Nat) (n : Nat) : Prop :=
-  (x > 1) ∧ (Divides x n) ∧ (∀ y : Nat, (y > 1) ∧ (Divides y n) → y ≥ x)
 
 theorem exists_smallest_divisor_recursive
     (n : Nat)
