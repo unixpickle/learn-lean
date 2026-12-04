@@ -175,6 +175,34 @@ theorem concat_proof
   · exact h1 member ‹member ∈ l1›
   · exact h2 member ‹member ∈ l2›
 
+-- This simple arithmetic fact was surprisingly annoying.
+theorem composite_div_prime_has_other_factor
+    {n : Nat}
+    (hn : Composite n)
+    {p : Nat}
+    (hp : Prime p)
+    {r : Nat}
+    (hr : p * r = n)
+    : r > 1 := by
+  have : n > 1 := hn.left
+  have : p * r = n := by assumption
+  have : r ≠ 0 := by
+    by_cases h : (r = 0)
+    · have : p * 0 = n := h ▸ by assumption
+      have : n = 0 := by omega
+      have : n ≠ 0 := by omega
+      contradiction
+    · trivial
+  have : r ≠ 1 := by
+    by_cases r1 : (r = 1)
+    · have : p * 1 = n := r1 ▸ by assumption
+      have : p = n := by omega
+      have : Prime n := this ▸ hp
+      have : ¬ Prime n := hn.right
+      contradiction
+    · trivial
+  omega
+
 theorem composite_has_prime_decomp
     (n : Nat)
     (h : Composite n)
@@ -193,25 +221,7 @@ theorem composite_has_prime_decomp
     have : pair.prod = p * r := rProd ▸ (pProd ▸ this)
     have : pair.prod = n := hEq ▸ this
     exact ⟨pair, this, pairPrime⟩
-  · have rG1 : r > 1 := by
-      -- Why is it always the simplest math that is the most annoying?
-      have : p * r = n := by assumption
-      have : r ≠ 0 := by
-        by_cases h : (r = 0)
-        · have : p * 0 = n := h ▸ by assumption
-          have : n = 0 := by omega
-          have : n ≠ 0 := by omega
-          contradiction
-        · trivial
-      have : r ≠ 1 := by
-        by_cases r1 : (r = 1)
-        · have : p * 1 = n := r1 ▸ by assumption
-          have : p = n := by omega
-          have : Prime n := this ▸ hPrime
-          have : ¬ Prime n := h.right
-          contradiction
-        · trivial
-      omega
+  · have rG1 : r > 1 := composite_div_prime_has_other_factor h hPrime hEq
     let ⟨rList, rProd, rAllPrimes⟩ := composite_has_prime_decomp r ⟨rG1, ‹¬ Prime r›⟩
     let pair : List Nat := pList ++ rList
     -- TODO: cleanup all this duplicate code
