@@ -1,4 +1,7 @@
 def Divides (a : Nat) (b : Nat) : Prop :=
+  -- The x ≤ b was a relic of me trying to make Divides decidable,
+  -- and it makes future proofs harder, but I guess I'll keep it just
+  -- to force myself to work harder and learn more.
   ∃ x : Nat, (x ≤ b) ∧ a * x = b
 
 def Prime (n : Nat) : Prop :=
@@ -48,6 +51,7 @@ theorem divides_trans {a b c : Nat} (h1 : Divides a b) (h2 : Divides b c) : (Div
         have hLt : (k1 * k2) ≤ c := by omega
         exact ⟨k1 * k2, ⟨hLt, h3⟩⟩
 
+-- This recursive definition compiles because x is always reducing.
 theorem exists_smallest_divisor_recursive
     (n : Nat)
     (x : Nat)
@@ -68,11 +72,11 @@ theorem exists_smallest_divisor_recursive
     intro (yLtX : y < x)
     apply hasLower (Exists.intro y ⟨‹y > 1›, yLtX, ‹Divides y n›⟩)
 
--- I don't know how to do induction yet, and I think I need it here.
 theorem exists_smallest_divisor (n : Nat) (h : n > 1) : ∃ x : Nat, SmallestDivisor x n :=
   have h1 : Divides n n := ⟨1, by omega⟩
   exists_smallest_divisor_recursive n n h h h1
 
+-- This has gotta be built in somewhere, but reimplementing it was a nice exercise.
 theorem not_all_then_exists {α: Type} {p q : α → Prop} (h : ¬ (∀ x : α, p x → ¬ q x)) : ∃ x : α, p x ∧ q x := by
   apply Classical.byContradiction
   intros
@@ -91,7 +95,8 @@ theorem composite_has_divisor (n : Nat) (h : Composite n) : ∃ x : Nat, (x > 1 
     fun (fall) => ‹¬ Prime n› ⟨‹n > 1›, fall⟩
   exact not_all_then_exists h1
 
--- My first implementation attempt
+-- My first implementation attempt at smallest_divisor_is_prime
+-- This version used classical reasoning, but you don't have to.
 example (x : Nat) (n : Nat) (h1 : SmallestDivisor x n) : Prime x := by
   apply Classical.byContradiction
   intros
@@ -110,7 +115,7 @@ theorem smallest_divisor_is_prime (x : Nat) (n : Nat) (h : SmallestDivisor x n) 
   · show x > 1
     exact h.left
   · intro z zBound
-    cases zBound -- expand bounds of y to use more easily
+    cases zBound -- expand bounds of z into context to use more easily
     -- We are proving (¬Divides z x), i.e. we are a function
     -- that proves False from (Divides z x).
     intro (h1 : Divides z x)
@@ -127,6 +132,8 @@ theorem composite_has_prime_divisor (n : Nat) (h : Composite n) : ∃ p : Nat, (
   have : Prime p := smallest_divisor_is_prime p n hp
   exact ⟨p, by assumption, hp.right.left⟩
 
+-- Decompose composite into p * r, where p is prime.
+-- This is a baby version of number_has_prime_decomp.
 theorem composite_has_prime_coeff
     (n : Nat)
     (h : Composite n)
@@ -153,11 +160,13 @@ theorem composite_has_prime_coeff
     · trivial
   omega
 
+-- Prove a statement for a single list element.
 theorem singleton_proof {t : Type} {p : t → Prop} (x : t) (h : p x) : (∀ y ∈ [x], p y) := by
   intro member membership
   have : member = x := List.mem_singleton.mp membership
   exact this ▸ h
 
+-- Prove a statement for the concatenation of lists
 theorem concat_proof
     {t : Type}
     {p : t → Prop}
@@ -171,7 +180,9 @@ theorem concat_proof
   · exact h1 member ‹member ∈ l1›
   · exact h2 member ‹member ∈ l2›
 
--- This simple arithmetic fact was surprisingly annoying.
+-- This simple arithmetic fact was surprisingly annoying:
+-- If a prime divides a composite, then there's some non-trivial factor
+-- (i.e. greater than 1) leftover.
 theorem composite_div_prime_has_nontrivial_factor
     {n : Nat}
     (hn : Composite n)
