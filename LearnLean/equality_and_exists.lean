@@ -1,3 +1,4 @@
+namespace EqualityAndExists -- avoid auto-import in number_theory.lean
 def divides (x y : Nat) : Prop :=
   ∃ k, k*x = y
 
@@ -108,3 +109,4 @@ example (r : α → α) (h1 : x = y) (h2 : p (r x)) : p (r y) :=
 
 example (r : α → α) (h1 : x = y) (h2 : p (r x)) : p (r y) :=
   Eq.subst (motive := (fun (z) => p (r z))) h1 h2
+end EqualityAndExists
