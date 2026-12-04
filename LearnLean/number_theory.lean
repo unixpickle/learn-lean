@@ -125,3 +125,98 @@ theorem smallest_divisor_is_prime (x : Nat) (n : Nat) (h : SmallestDivisor x n) 
       constructor
       repeat assumption
     contradiction
+
+theorem composite_has_prime_divisor (n : Nat) (h : Composite n) : ∃ p : Nat, (Prime p) ∧ Divides p n := by
+  let ⟨p, hp⟩ := exists_smallest_divisor n h.left
+  have : Prime p := smallest_divisor_is_prime p n hp
+  exact ⟨p, by assumption, hp.right.left⟩
+
+theorem composite_has_prime_coeff
+    (n : Nat)
+    (h : Composite n)
+    : ∃ x : (Nat × Nat), (x.1 * x.2 = n) ∧ Prime x.1 ∧ x.2 < n := by
+  let ⟨p, pPrime, pDivides⟩ := composite_has_prime_divisor n h
+  let ⟨k, hk⟩ := pDivides
+  apply Exists.intro (p, k)
+  constructor
+  exact hk.right
+  constructor
+  exact pPrime
+  -- Now we must prove that k < n, which was the hardest part for me
+  have : k ≤ n := hk.left
+  have : k ≠ n := by
+    by_cases (k = n)
+    · have : p * n = n := ‹k = n› ▸ hk.right
+      have heq : p * n = 1 * n := by omega
+      have : n > 1 := h.left
+      have : 0 < n := by omega
+      have hP1 : p = 1 := Nat.mul_right_cancel this heq
+      have hP2 : p > 1 := pPrime.left
+      have : (1 > 1) := hP1 ▸ hP2
+      contradiction
+    · trivial
+  omega
+
+theorem singleton_proof {t : Type} {p : t → Prop} (x : t) (h : p x) : (∀ y ∈ [x], p y) := by
+  intro member membership
+  have : member = x := List.mem_singleton.mp membership
+  exact this ▸ h
+
+theorem concat_proof
+    {t : Type}
+    {p : t → Prop}
+    (l1 : List t)
+    (h1 : ∀ y ∈ l1, p y)
+    (l2 : List t)
+    (h2 : ∀ y ∈ l2, p y)
+    : (∀ y ∈ l1 ++ l2, p y) := by
+  intro member membership
+  cases (List.mem_append.mp membership)
+  · exact h1 member ‹member ∈ l1›
+  · exact h2 member ‹member ∈ l2›
+
+theorem composite_has_prime_decomp
+    (n : Nat)
+    (h : Composite n)
+    : ∃ ps : List Nat, (ps.prod = n) ∧ (∀ p ∈ ps, Prime p) := by
+  let ⟨(p, r), hEq, hPrime, hLt⟩ := composite_has_prime_coeff n h
+  let pList : List Nat := [p]
+  have pProd : pList.prod = p := List.prod_singleton
+  have pAllPrimes : ∀ p ∈ pList, Prime p := singleton_proof p hPrime
+  by_cases Prime r
+  · let rList : List Nat := [r]
+    let rProd : rList.prod = r := List.prod_singleton
+    let rAllPrimes : ∀ p ∈ rList, Prime p := singleton_proof r (by assumption)
+    let pair : List Nat := pList ++ rList
+    have pairPrime : ∀ p ∈ pair, Prime p := concat_proof pList pAllPrimes rList rAllPrimes
+    have : pair.prod = pList.prod * rList.prod := List.prod_append
+    have : pair.prod = p * r := rProd ▸ (pProd ▸ this)
+    have : pair.prod = n := hEq ▸ this
+    exact ⟨pair, this, pairPrime⟩
+  · have rG1 : r > 1 := by
+      -- Why is it always the simplest math that is the most annoying?
+      have : p * r = n := by assumption
+      have : r ≠ 0 := by
+        by_cases h : (r = 0)
+        · have : p * 0 = n := h ▸ by assumption
+          have : n = 0 := by omega
+          have : n ≠ 0 := by omega
+          contradiction
+        · trivial
+      have : r ≠ 1 := by
+        by_cases r1 : (r = 1)
+        · have : p * 1 = n := r1 ▸ by assumption
+          have : p = n := by omega
+          have : Prime n := this ▸ hPrime
+          have : ¬ Prime n := h.right
+          contradiction
+        · trivial
+      omega
+    let ⟨rList, rProd, rAllPrimes⟩ := composite_has_prime_decomp r ⟨rG1, ‹¬ Prime r›⟩
+    let pair : List Nat := pList ++ rList
+    -- TODO: cleanup all this duplicate code
+    have pairPrime : ∀ p ∈ pair, Prime p := concat_proof pList pAllPrimes rList rAllPrimes
+    have : pair.prod = pList.prod * rList.prod := List.prod_append
+    have : pair.prod = p * r := rProd ▸ (pProd ▸ this)
+    have : pair.prod = n := hEq ▸ this
+    exact ⟨pair, this, pairPrime⟩
