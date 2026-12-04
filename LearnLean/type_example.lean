@@ -41,7 +41,7 @@ def cons (a : α) (as : List α) : List α :=
 
 universe u
 def ident {α : Type u} (x : α) := x
-def identType {α : Type u} (x : α): Type u := α
+def identType {α : Type u} (_ : α): Type u := α
 
 -- gives back Type 0
 #check identType (3+2)

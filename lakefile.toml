@@ -1,0 +1,6 @@
+name = "learn-lean"
+version = "0.1.0"
+defaultTargets = ["LearnLean"]
+
+[[lean_lib]]
+name = "LearnLean"
