@@ -12,6 +12,28 @@ def Composite (n : Nat) : Prop := (n > 1) ∧ (¬ Prime n)
 def SmallestDivisor (x : Nat) (n : Nat) : Prop :=
   (x > 1) ∧ (Divides x n) ∧ (∀ y : Nat, (y > 1) ∧ (Divides y n) → y ≥ x)
 
+theorem residual_division_recursive (a : Nat) (b : Nat) (d : Nat) (r : Nat) (h1 : b > 0) (h2 : d*b + r = a)
+    : ∃ (d' : Nat) (r' : Nat), (r' < b) ∧ (d' * b + r' = a) := by
+  by_cases r < b
+  · exact ⟨d, r, ‹r < b›, h2⟩
+  · let d' := d + 1
+    let r' := r - b
+    have : r' < r := by
+      unfold r'
+      omega
+    have : d' * b + r' = a := by
+      simp [d', r']
+      rw [Nat.add_mul]
+      omega
+    exact residual_division_recursive a b d' r' (by omega) this
+termination_by r
+
+theorem residual_division (a : Nat) (b : Nat) (h : b > 0) : ∃ (d : Nat) (r : Nat), (r < b) ∧ (d*b + r = a) := by
+  let r := a
+  let d := 0
+  have : d*b + r = a := by simp [r, d]
+  exact residual_division_recursive a b d r h this
+
 theorem zero_divides_only_zero (a : Nat) (h : Divides 0 a) : a = 0 := by
   let ⟨x, hx⟩ := h
   have : 0 * x = a := hx.right
