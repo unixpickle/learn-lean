@@ -47,7 +47,7 @@ namespace Bezout
     positive : a*x + b*y > 0
     minimal : ∀ (a' : Int) (b' : Int), a'*x + b'*y > 0 → a*x + b*y ≤ a'*x + b'*y
 
-  theorem exists_bezout_recursive
+  private theorem exists_bezout_recursive
       (x : Nat)
       (y : Nat)
       (nonzero : x > 0 ∧ y > 0)
@@ -224,6 +224,13 @@ namespace Bezout
       have : (rhs bz) > 0 := rhs_positive bz
       have : (rhs bz) > 1 := by omega
       exact h.right (rhs bz) ⟨by omega, by omega⟩ divides
+
+  theorem nondivisible_prime_rhs (bz : Bezout) (h1 : Prime bz.x) (h2 : ¬ Divides bz.x bz.y) : (rhs bz) = 1 := by
+    cases prime_rhs bz h1
+    · trivial
+    · have : Divides (rhs bz) bz.y := rhs_divides_y (bz)
+      rw [‹(rhs bz) = bz.x›] at this
+      contradiction
 
 end Bezout
 
