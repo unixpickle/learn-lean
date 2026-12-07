@@ -47,86 +47,158 @@ namespace Bezout
     positive : a*x + b*y > 0
     minimal : ∀ (a' : Int) (b' : Int), a'*x + b'*y > 0 → a*x + b*y ≤ a'*x + b'*y
 
-  def rhs (bz : Bezout) : Nat := Int.toNat (bz.a * bz.x + bz.b*bz.y)
+  theorem exists_bezout_recursive
+      (x : Nat)
+      (y : Nat)
+      (nonzero : x > 0 ∧ y > 0)
+      (a : Int)
+      (b : Int)
+      (positive : a*x + b*y > 0)
+      : ∃ (b : Bezout), b.x = x ∧ b.y = y := by
+    by_cases h : ∃ (a' : Int) (b' : Int), (a'*x + b'*y > 0) ∧ (a'*x + b'*y < a*x + b*y)
+    · let ⟨a', b', positive', lt⟩ := h
+      have dec : (a'*x + b'*y) < (a*x + b*y) := by omega
+      have dec : (a'*x + b'*y).toNat < (a*x + b*y).toNat := by
+        have posl : a'*x + b'*y > 0 := by assumption
+        have posr : a*x + b*y > 0 := by assumption
+        apply Int.ofNat_lt.mp
+        rw [Int.toNat_of_nonneg (show 0 ≤ a'*x + b'*y by omega)]
+        rw [Int.toNat_of_nonneg (show 0 ≤ a*x + b*y by omega)]
+        assumption
 
-  theorem rhs_equals_expr (bz : Bezout) : (rhs bz) = (bz.a * bz.x + bz.b*bz.y) := by
-    let x := bz.a*bz.x + bz.b*bz.y
-    have : (x > 0) := bz.positive
-    have hPos : (0 ≤ x) := by omega
-    have h : ((Int.toNat x) : Int) = x := Int.toNat_of_nonneg (a := x) hPos
-    unfold rhs
-    rw [h]
+      exact exists_bezout_recursive x y nonzero a' b' positive'
+    · have minimal : ∀ (a' : Int) (b' : Int), a'*x + b'*y > 0 → a'*x + b'*y ≥ a*x + b*y := by
+        intros a' b' positive'
+        false_or_by_contra
+        have lt : a'*x + b'*y < a*x + b*y := by omega
+        exact (h ⟨a', b', positive', lt⟩)
+      let bz := Bezout.mk x y a b nonzero positive minimal
+      exact ⟨bz, by rfl, by rfl⟩
+  termination_by (a*x + b*y).toNat
 
-  theorem rhs_positive (bz : Bezout) : (rhs bz) > 0 := by
+  theorem exists_bezout
+      (x : Nat)
+      (y : Nat)
+      (nonzero : x > 0 ∧ y > 0)
+      : ∃ (b : Bezout), b.x = x ∧ b.y = y :=
+    exists_bezout_recursive x y nonzero 1 0 (show ((1 : Int) * x + (0 : Int) * y > 0) by omega)
+
+  def reverse_bezout (bz : Bezout) : Bezout :=
+    Bezout.mk bz.y bz.x bz.b bz.a ⟨bz.nonzero.right, bz.nonzero.left⟩ (by
+      rw [← Int.add_comm (bz.a * bz.x) (bz.b * bz.y)]
+      apply bz.positive
+    ) (by
+      intros b' a' gt
+      rw [Int.add_comm (b' * ↑bz.y) (a' * ↑bz.x)] at gt
+      have := (bz.minimal a' b') gt
+      rw [Int.add_comm (bz.b * ↑bz.y) (bz.a * ↑bz.x), Int.add_comm (b' * ↑bz.y) (a' * ↑bz.x)]
+      trivial
+    )
+
+  def rhs_int (bz : Bezout) : Int := bz.a * bz.x + bz.b*bz.y
+
+  def rhs (bz : Bezout) : Nat := Int.toNat (rhs_int bz)
+
+  theorem rhs_equals_expr (bz : Bezout) : ↑(rhs bz) = (rhs_int bz) := by
+    have : (rhs_int bz > 0) := bz.positive
     unfold rhs
-    simp
-    have _ := bz.positive
     omega
 
-  theorem rhs_lt_x (bz : Bezout) : (rhs bz) ≤ bz.x := by
-    let d := bz.a * bz.x + bz.b*bz.y
-    have : d ≤ bz.x := by
-      by_cases (d ≤ bz.x)
-      · trivial
-      · cases bz.nonzero
-        have : 1*bz.x + 0*bz.y > 0 := by omega
-        have : bz.a * bz.x + bz.b * bz.y ≤ 1 * bz.x + 0 * bz.y := (bz.minimal 1 0 (by omega))
-        have : bz.a * bz.x + bz.b * bz.y ≤ 1 * bz.x := by omega
-        have : d ≤ bz.x := by omega
-        contradiction
+  theorem rhs_positive (bz : Bezout) : (rhs bz) > 0 := by
+    unfold rhs rhs_int
+    have := bz.positive
+    omega
+
+  theorem reverse_bezout_eq_fields (bz : Bezout)
+      : (reverse_bezout bz).x = bz.y ∧
+        (reverse_bezout bz).y = bz.x ∧
+        (reverse_bezout bz).a = bz.b ∧
+        (reverse_bezout bz).b = bz.a := by
+    have zb := reverse_bezout bz
+    unfold reverse_bezout at zb
+    unfold reverse_bezout
+    trivial
+
+  theorem reverse_bezout_eq (bz : Bezout)
+      : (reverse_bezout bz).x = bz.y ∧
+        (reverse_bezout bz).y = bz.x ∧
+        (reverse_bezout bz).a = bz.b ∧
+        (reverse_bezout bz).b = bz.a ∧
+        (rhs bz) = (rhs (reverse_bezout bz)) := by
+    have zb := reverse_bezout bz
+    have ⟨x', y', a', b'⟩ := reverse_bezout_eq_fields bz
+    unfold rhs rhs_int
+    rw [x', y', a', b']
+    rw [Int.add_comm (bz.b * ↑bz.y) (bz.a * ↑bz.x)]
+    trivial
+
+  theorem rhs_le_x (bz : Bezout) : (rhs bz) ≤ bz.x := by
     apply Int.ofNat_le.mp
     rw [rhs_equals_expr bz]
-    assumption
+    let d := bz.a * bz.x + bz.b * bz.y
+    have : rhs_int bz = d := by trivial
+    rw [this]
+    false_or_by_contra
+    have : d > bz.x := by omega
+    have : bz.x > 0 := bz.nonzero.left
+    have : 1*bz.x + 0*bz.y > 0 := by omega
+    have : bz.a * bz.x + bz.b * bz.y ≤ 1 * bz.x + 0 * bz.y := (bz.minimal 1 0 (by omega))
+    have : bz.a * bz.x + bz.b * bz.y ≤ 1 * bz.x := by omega
+    have : d ≤ bz.x := by omega
+    contradiction
+
+  theorem rhs_le_y (bz : Bezout) : (rhs bz) ≤ bz.y := by
+    have ⟨hx, _, _, _, hrhs⟩ := reverse_bezout_eq bz
+    rw [hrhs, ← hx]
+    exact rhs_le_x (reverse_bezout bz)
 
   theorem rhs_divides_x (bz : Bezout) : Divides (rhs bz) bz.x := by
     let d := rhs bz
     let ⟨q, r, hLt, hEq⟩ := residual_division bz.x d (rhs_positive bz)
     have hEq : ((q : Int) * (d : Int)) + (r : Int) = (bz.x : Int) := by omega
-    rw [rhs_equals_expr bz] at hEq
 
-    -- This algebra is very overly verbose. The goal is to get to a point where
-    -- r is a linear combination of bz.x and bz.y.
-    rw [Int.mul_add q (bz.a*bz.x) (bz.b * bz.y)] at hEq
-    have hEq : q * (bz.a * bz.x) + q * (bz.b * bz.y) = bz.x - r := by omega
-    have hEq : q * (bz.a * bz.x) + q * (bz.b * bz.y) - bz.x = -r := by omega
-    have hEq : (q * (bz.a * bz.x) + q * (bz.b * bz.y) - bz.x) * -1 = r := by omega
-    rw [← Int.mul_assoc q bz.a bz.x] at hEq
-    have hEq : ((q * bz.a) * bz.x + q * (bz.b * bz.y) - bz.x) * -1 = r := by assumption
-    have hEq : ((q * bz.a) * bz.x - bz.x + q * (bz.b * bz.y)) * -1 = r := by omega
-    have hEq : ((q * bz.a) * bz.x - 1 * bz.x + q * (bz.b * bz.y)) * -1 = r := by omega
-    rw [Int.mul_comm (q * bz.a) bz.x, Int.mul_comm 1 bz.x] at hEq
-    have hEq : (bz.x * (q * bz.a) - bz.x * 1 + q * (bz.b * bz.y)) * -1 = r := by assumption
-    rw [← Int.mul_sub bz.x (q * bz.a) 1] at hEq
-    have hEq : (bz.x * (q * bz.a - 1) + q * (bz.b * bz.y)) * -1 = r := by assumption
-    rw [Int.add_mul (bz.x * (q * bz.a - 1)) (q * (bz.b * bz.y)) (-1)] at hEq
-    have hEq : (bz.x * (q * bz.a - 1) * -1 + q * (bz.b * bz.y) * -1) = r := by assumption
-    rw [Int.mul_assoc bz.x (q * bz.a - 1) (-1), Int.mul_comm bz.x ((q * bz.a - 1) * (-1))] at hEq
-    rw [← Int.mul_assoc q bz.b bz.y] at hEq
-    have hEq : (↑q * bz.a - 1) * -1 * ↑bz.x + ↑q * bz.b * ↑bz.y * -1 = ↑r := by assumption
-    have hEq : (↑q * bz.a - 1) * -1 * ↑bz.x + ((↑q * bz.b) * ↑bz.y) * -1 = ↑r := by assumption
-    rw [Int.mul_comm ((q * bz.b) * bz.y) (-1)] at hEq
-    have hEq : (↑q * bz.a - 1) * -1 * ↑bz.x + -1 * ((↑q * bz.b) * ↑bz.y) = ↑r := by assumption
-    rw [← Int.mul_assoc (-1) (q * bz.b) bz.y] at hEq
-    have hEq : ((↑q * bz.a - 1) * -1) * ↑bz.x + (-1 * (↑q * bz.b)) * ↑bz.y = ↑r := by assumption
+    rw [rhs_equals_expr bz] at hEq
+    unfold rhs_int at hEq
+
     let a' := (q * bz.a - 1) * -1
     let b' := (-1 * (↑q * bz.b))
-    have hEq : a' * bz.x + b' * bz.y = r := by assumption
+    have rFormula : r = a' * bz.x + b' * bz.y := by
+      apply Eq.symm
+      unfold a' b'
+      rw [Int.mul_assoc (-1) (q * bz.b) bz.y]
+      rw [← Int.mul_comm ((q * bz.b) * bz.y) (-1)]
+      rw [Int.mul_assoc q bz.b bz.y]
+      rw [← Int.mul_comm bz.x ((q * bz.a - 1) * (-1)), ← Int.mul_assoc bz.x (q * bz.a - 1) (-1)]
+      rw [← Int.add_mul (bz.x * (q * bz.a - 1)) (q * (bz.b * bz.y)) (-1)]
+      rw [Int.mul_sub bz.x (q * bz.a) 1]
+      rw [← Int.mul_comm 1 bz.x, ← Int.mul_comm (q * bz.a) bz.x]
+      rw [(show (1 * (bz.x : Int)) = ↑bz.x by omega)]
+      rw [Int.mul_add q (bz.a*bz.x) (bz.b * bz.y)] at hEq
+
+      -- TODO: finish unfolding and reversing the rest of this with rw
+      have hEq : q * (bz.a * bz.x) + q * (bz.b * bz.y) = bz.x - r := by omega
+      have hEq : q * (bz.a * bz.x) + q * (bz.b * bz.y) - bz.x = -r := by omega
+      have hEq : (q * (bz.a * bz.x) + q * (bz.b * bz.y) - bz.x) * -1 = r := by omega
+      rw [← Int.mul_assoc q bz.a bz.x] at hEq
+      have hEq : ((q * bz.a) * bz.x + q * (bz.b * bz.y) - bz.x) * -1 = r := by assumption
+      have hEq : ((q * bz.a) * bz.x - bz.x + q * (bz.b * bz.y)) * -1 = r := by omega
+
+      assumption
 
     have : r = 0 := by
-      by_cases r = 0
-      · trivial
-      · have : (r : Int) > 0 := by omega
-        have : r < d := by assumption
-        have hInt : r ≥ d := by
-          apply Int.ofNat_le.mp
-          unfold d
-          rw [rhs_equals_expr bz]
-          rw [← hEq]
-          apply bz.minimal a' b'
-          rw [hEq]
-          assumption
-        have : ¬ (r < d) := by omega
-        contradiction
+      false_or_by_contra
+      have : (r : Int) > 0 := by omega
+      have : r < d := by assumption
+      have hInt : r ≥ d := by
+        apply Int.ofNat_le.mp
+        unfold d
+        rw [rhs_equals_expr bz]
+        rw [rFormula]
+        apply bz.minimal a' b'
+        rw [← rFormula]
+        assumption
+      have : ¬ (r < d) := by omega
+      contradiction
 
     have hQD : q * d = bz.x := by omega
     -- The k we have is q, and we need to prove q <= bz.x and q * d = bz.x
@@ -134,6 +206,24 @@ namespace Bezout
     have : q ≤ bz.x := hQD ▸ Nat.le_mul_of_pos_right q this
     rw [Nat.mul_comm q d] at hQD
     exact ⟨q, this, hQD⟩
+
+  theorem rhs_divides_y (bz : Bezout) : Divides (rhs bz) bz.y := by
+    have ⟨hx, _, _, _, hrhs⟩ := reverse_bezout_eq bz
+    rw [hrhs, ← hx]
+    exact rhs_divides_x (reverse_bezout bz)
+
+  theorem prime_rhs (bz : Bezout) (h : Prime bz.x) : ((rhs bz) = 1) ∨ ((rhs bz) = bz.x) := by
+    by_cases (rhs bz) = 1
+    · apply Or.inl
+      assumption
+    · apply Or.inr
+      false_or_by_contra
+      have divides := rhs_divides_x bz
+      have : (rhs bz) ≤ bz.x := rhs_le_x bz
+      have : (rhs bz) < bz.x := by omega
+      have : (rhs bz) > 0 := rhs_positive bz
+      have : (rhs bz) > 1 := by omega
+      exact h.right (rhs bz) ⟨by omega, by omega⟩ divides
 
 end Bezout
 
