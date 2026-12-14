@@ -246,6 +246,19 @@ theorem everything_divides_zero (a : Nat) : Divides a 0 := by
   have h2 : a * x = 0 := by omega
   exact ⟨h1, h2⟩
 
+theorem divides_of_prod {a b c : Nat} (h1 : Divides a b) : (Divides a (c * b)) := by
+  let ⟨k, bound, hk⟩ := h1
+  have : k * c ≤ c * b := by
+    rw [Nat.mul_comm k c]
+    apply Nat.mul_le_mul_left
+    assumption
+  exact ⟨k * c, by assumption, by
+    rw [← Nat.mul_assoc a k c]
+    rw [hk]
+    rw [Nat.mul_comm b c]
+  ⟩
+
+
 theorem divides_trans {a b c : Nat} (h1 : Divides a b) (h2 : Divides b c) : (Divides a c) := by
   -- The difficult part here is actually proving (x <= b) in divides definition
   by_cases aZero : (a = 0)
@@ -298,7 +311,7 @@ theorem exists_smallest_divisor (n : Nat) (h : n > 1) : ∃ x : Nat, SmallestDiv
   exists_smallest_divisor_recursive n n h h h1
 
 -- This has gotta be built in somewhere, but reimplementing it was a nice exercise.
-theorem not_all_then_exists {α: Type} {p q : α → Prop} (h : ¬ (∀ x : α, p x → ¬ q x)) : ∃ x : α, p x ∧ q x := by
+private theorem not_all_then_exists {α: Type} {p q : α → Prop} (h : ¬ (∀ x : α, p x → ¬ q x)) : ∃ x : α, p x ∧ q x := by
   apply Classical.byContradiction
   intros
   apply h
@@ -348,38 +361,41 @@ theorem smallest_divisor_is_prime (x : Nat) (n : Nat) (h : SmallestDivisor x n) 
       repeat assumption
     contradiction
 
-theorem composite_has_prime_divisor (n : Nat) (h : Composite n) : ∃ p : Nat, (Prime p) ∧ Divides p n := by
+theorem composite_has_prime_divisor (n : Nat) (h : Composite n) : ∃ p : Nat, (SmallestDivisor p n) ∧ (Prime p) ∧ Divides p n := by
   let ⟨p, hp⟩ := exists_smallest_divisor n h.left
   have : Prime p := smallest_divisor_is_prime p n hp
-  exact ⟨p, by assumption, hp.right.left⟩
+  exact ⟨p, by assumption, by assumption, hp.right.left⟩
 
 -- Decompose composite into p * r, where p is prime.
 -- This is a baby version of number_has_prime_decomp.
 theorem composite_has_prime_coeff
     (n : Nat)
     (h : Composite n)
-    : ∃ x : (Nat × Nat), (x.1 * x.2 = n) ∧ Prime x.1 ∧ x.2 < n := by
-  let ⟨p, pPrime, pDivides⟩ := composite_has_prime_divisor n h
-  let ⟨k, hk⟩ := pDivides
-  apply Exists.intro (p, k)
-  constructor
-  exact hk.right
-  constructor
-  exact pPrime
-  -- Now we must prove that k < n, which was the hardest part for me
-  have : k ≤ n := hk.left
-  have : k ≠ n := by
-    by_cases (k = n)
-    · have : p * n = n := ‹k = n› ▸ hk.right
-      have heq : p * n = 1 * n := by omega
-      have : n > 1 := h.left
-      have : 0 < n := by omega
-      have hP1 : p = 1 := Nat.mul_right_cancel this heq
-      have hP2 : p > 1 := pPrime.left
-      have : (1 > 1) := hP1 ▸ hP2
-      contradiction
-    · trivial
-  omega
+    : ∃ (p : Nat) (r : Nat), (p * r = n) ∧ SmallestDivisor p n ∧ Prime p ∧ r < n := by
+  let ⟨p, pSmallest, pPrime, k, hk⟩ := composite_has_prime_divisor n h
+  exact ⟨p, k, by
+    constructor
+    exact hk.right
+    constructor
+    exact pSmallest
+    constructor
+    exact pPrime
+
+    -- Now we must prove that k < n, which was the hardest part for me
+    have : k ≤ n := hk.left
+    have : k ≠ n := by
+      by_cases (k = n)
+      · have : p * n = n := ‹k = n› ▸ hk.right
+        have heq : p * n = 1 * n := by omega
+        have : n > 1 := h.left
+        have : 0 < n := by omega
+        have hP1 : p = 1 := Nat.mul_right_cancel this heq
+        have hP2 : p > 1 := pPrime.left
+        have : (1 > 1) := hP1 ▸ hP2
+        contradiction
+      · trivial
+    omega
+  ⟩
 
 -- Prove a statement for a single list element.
 theorem singleton_proof {t : Type} {p : t → Prop} (x : t) (h : p x) : (∀ y ∈ [x], p y) := by
@@ -388,18 +404,18 @@ theorem singleton_proof {t : Type} {p : t → Prop} (x : t) (h : p x) : (∀ y �
   exact this ▸ h
 
 -- Prove a statement for the concatenation of lists
-theorem concat_proof
+theorem cons_proof
     {t : Type}
     {p : t → Prop}
-    (l1 : List t)
-    (h1 : ∀ y ∈ l1, p y)
-    (l2 : List t)
-    (h2 : ∀ y ∈ l2, p y)
-    : (∀ y ∈ l1 ++ l2, p y) := by
+    (a : t)
+    (h1 : p a)
+    (as : List t)
+    (h2 : ∀ y ∈ as, p y)
+    : (∀ y ∈ a :: as, p y) := by
   intro member membership
-  cases (List.mem_append.mp membership)
-  · exact h1 member ‹member ∈ l1›
-  · exact h2 member ‹member ∈ l2›
+  cases (List.mem_cons.mp membership)
+  · exact ‹member = a› ▸ h1
+  · exact h2 member ‹member ∈ as›
 
 -- This simple arithmetic fact was surprisingly annoying:
 -- If a prime divides a composite, then there's some non-trivial factor
@@ -431,31 +447,183 @@ theorem composite_div_prime_has_nontrivial_factor
     · trivial
   omega
 
-theorem number_has_prime_decomp
-    (n : Nat)
-    (bound : n > 0)
-    : ∃ ps : List Nat, (ps.prod = n) ∧ (∀ p ∈ ps, Prime p) := by
-  by_cases bound : n > 1
-  · by_cases Prime n
-    exact ⟨[n], List.prod_singleton, singleton_proof n ‹Prime n›⟩
-    have h : Composite n := ⟨bound, ‹¬ Prime n›⟩
-    let ⟨(p, r), hEq, hPrime, hLt⟩ := composite_has_prime_coeff n h
-    have rBound : r > 1 := composite_div_prime_has_nontrivial_factor h hPrime hEq
+def ListSorted : List Nat → Prop
+  | [] => True
+  | _ :: List.nil => True
+  | a :: (b :: bs) => a ≤ b ∧ ListSorted (b :: bs)
 
-    let pList : List Nat := [p]
-    have pProd : pList.prod = p := List.prod_singleton
-    have pAllPrimes : ∀ p ∈ pList, Prime p := singleton_proof p hPrime
+theorem sorted_singleton {a : Nat} : ListSorted [a] := by
+  unfold ListSorted
+  trivial
 
-    let ⟨rList, rProd, rAllPrimes⟩ := number_has_prime_decomp r (by omega)
+theorem all_lt
+    {a : Nat}
+    {as : List Nat}
+    (ps : List Nat)
+    (h1 : ListSorted ps)
+    (h2 : ps = (a :: as))
+    : ∀ x ∈ ps, x ≥ a := by
+  intro x
+  intro membership
+  unfold ListSorted at h1
+  rw [h2] at h1
+  split at h1
+  · contradiction
+  · next a' heq =>
+    have aa' : a = a' := by injection ‹(a :: as) = [a']›
+    have : ps = [a'] := by
+      rw [← heq]
+      exact h2
+    have : x = a' := List.mem_singleton.mp (this ▸ membership)
+    rw [this, aa']
+    omega
+  · next a' b bs heq =>
+    let ⟨bounded, sorted⟩ := h1
+    have aa' : a = a' := by injection heq
+    cases List.mem_cons.mp (h2 ▸ membership)
+    · omega
+    · have aToB : as = b :: bs := by injection (aa' ▸ heq)
+      have membership : x ∈ (b :: bs) := by
+        rw [← aToB]
+        assumption
+      rw [← aa'] at bounded
+      have : x ≥ b := all_lt (b :: bs) sorted (by rfl) x membership
+      omega
 
-    let out : List Nat := pList ++ rList
-    have outPrime := concat_proof pList pAllPrimes rList rAllPrimes
-    have : out.prod = pList.prod * rList.prod := List.prod_append
-    have : out.prod = p * r := rProd ▸ (pProd ▸ this)
-    have : out.prod = n := hEq ▸ this
-    exact ⟨out, this, outPrime⟩
-  · have eq1 : n = 1 := by omega
-    exact ⟨[], by simp [eq1], by simp⟩
+theorem prod_is_pos (l : List Nat) (hpos : ∀ n ∈ l, n > 0) : l.prod > 0 := by
+  cases h : l
+  · simp
+  · next x xs =>
+    have hdist : (x :: xs).prod = x * xs.prod := List.prod_cons
+    rw [hdist]
+    have : 0 < xs.prod := prod_is_pos xs fun (n) => by
+      intro hin
+      have h1 : n ∈ (x :: xs) := List.mem_cons_of_mem x hin
+      rw [← h] at h1
+      exact hpos n h1
+    have : 0 < x := by
+      apply hpos
+      rw [h]
+      apply List.mem_cons_self
+    apply Nat.mul_pos
+    repeat assumption
+
+theorem el_divides_prod (n : Nat) (l : List Nat) (h1 : n ∈ l) (h2 : ∀ n ∈ l, n > 0) : Divides n l.prod := by
+  have prodPos : l.prod > 0 := prod_is_pos l h2
+  cases hPd : l
+  · -- Empty list cannot contain any elements, so we get a contradiction
+    simp [hPd] at h1
+  · next head tail =>
+    cases List.mem_cons.mp (hPd ▸ h1)
+    · have : (head :: tail).prod = head * tail.prod := by simp
+      rw [this, ‹n = head›]
+      have : (head :: tail).prod > 0 := hPd ▸ prodPos
+      have OneLtHead : head > 0 := (h2 head (show head ∈ l by
+        rw [hPd]
+        exact List.mem_cons_self
+      ))
+      have OneLeHead : 1 ≤ head := by omega
+      have : 0 < head := by omega
+      have lt : tail.prod ≤ head * tail.prod := by
+        rw [Nat.mul_comm head tail.prod]
+        rw (config := { occs := .pos [1] }) [(show tail.prod = tail.prod * 1 by simp)]
+        exact Nat.mul_le_mul_left tail.prod OneLeHead
+      constructor
+      constructor
+      exact lt
+      rfl
+    · have : Divides n tail.prod := by
+        exact el_divides_prod n tail (show n ∈ tail by assumption) fun (x) => by
+          intro hInTail
+          have : x ∈ head :: tail := List.mem_cons_of_mem head ‹x ∈ tail›
+          rw [← hPd] at this
+          apply h2 x this
+      have : (head :: tail).prod = head * tail.prod := by simp
+      rw [this]
+      apply divides_of_prod ‹Divides n tail.prod›
+
+structure PrimeDecomp : Type where
+  n : Nat
+  ps : List Nat
+  positive : n > 0
+  prod : ps.prod = n
+  primes : ∀ p ∈ ps, Prime p
+  sorted : ListSorted ps
+
+namespace PrimeDecomp
+
+  theorem el_divides_n (pd : PrimeDecomp) (n : Nat) (h : n ∈ pd.ps) : Divides n pd.n := by
+    rw [← pd.prod]
+    apply el_divides_prod
+    exact h
+    intro n hin
+    have : n > 1 := (pd.primes n hin).left
+    omega
+
+  theorem number_has_prime_decomp
+      (n : Nat)
+      (bound : n > 0)
+      : ∃ p : PrimeDecomp, p.n = n := by
+    by_cases bound : n > 1
+    · by_cases Prime n
+      · let x := PrimeDecomp.mk n [n] (by omega) List.prod_singleton (singleton_proof n ‹Prime n›) sorted_singleton
+        exact ⟨x, rfl⟩
+      · have h : Composite n := ⟨bound, ‹¬ Prime n›⟩
+        let ⟨p, r, hEq, hSmallest, hPrime, hLt⟩ := composite_has_prime_coeff n h
+        have rBound : r > 1 := composite_div_prime_has_nontrivial_factor h hPrime hEq
+        have : p ≤ n := by
+          rw [← hEq]
+          have : p > 1 := hPrime.left
+          conv => lhs ; rw [show (p = p * 1) by omega]
+          apply Nat.le_iff_lt_or_eq.mpr
+          apply Or.inl
+          exact Nat.mul_lt_mul_of_pos_left (show 1 < r by omega) (show p > 0 by omega)
+        have : Divides r n := ⟨p, by omega, (Nat.mul_comm r p) ▸ hEq⟩
+
+        let pList : List Nat := [p]
+        have pProd : pList.prod = p := List.prod_singleton
+
+        let ⟨rp, rpn⟩ := number_has_prime_decomp r (by omega)
+
+        let out : List Nat := p :: rp.ps
+        have outPrime := cons_proof p hPrime rp.ps rp.primes
+        have : out.prod = pList.prod * rp.ps.prod := pProd ▸ List.prod_cons
+        have : out.prod = p * r := rpn ▸ rp.prod ▸ pProd ▸ this
+        have hProd : out.prod = n := hEq ▸ this
+
+        have hSorted : ListSorted out := by
+          unfold ListSorted
+          unfold out
+          split
+          · trivial
+          · trivial
+          · next a' b' bs' heq =>
+            have : p = a' := by injection heq
+            have rpIsConcat : rp.ps = b' :: bs' := by injection heq
+            have : b' ∈ rp.ps := rpIsConcat ▸ List.mem_cons_self
+            have : Divides b' r := rpn ▸ el_divides_n rp b' this
+            have : Divides b' n := divides_trans ‹Divides b' r› ‹Divides r n›
+            have : Prime b' := rp.primes b' ‹b' ∈ rp.ps›
+            have : b' ≥ p := by
+              false_or_by_contra
+              have : b' < p := by omega
+              have : b' ≥ p := by
+                apply hSmallest.right.right
+                constructor
+                exact ‹Prime b'›.left
+                assumption
+              contradiction
+            constructor
+            omega
+            exact rpIsConcat ▸ rp.sorted
+
+        let x := PrimeDecomp.mk n out (by omega) hProd outPrime hSorted
+
+        exact ⟨x, rfl⟩
+    · have eq1 : n = 1 := by omega
+      let x := PrimeDecomp.mk 1 [] (by simp) (by simp) (by simp) (by trivial)
+      exact ⟨x, eq1 ▸ rfl⟩
+end PrimeDecomp
 
 theorem prime_product_unsplittable_b (a : Nat) (b : Nat) (p : Nat) (positive : a > 0 ∧ b > 0) (hp : Prime p) (h1 : Divides p (a*b)) (h2 : ¬ Divides p a) : Divides p b := by
   have := hp.left
