@@ -285,6 +285,28 @@ theorem divides_trans {a b c : Nat} (h1 : Divides a b) (h2 : Divides b c) : (Div
         have hLt : (k1 * k2) ≤ c := by omega
         exact ⟨k1 * k2, ⟨hLt, h3⟩⟩
 
+theorem divides_primes_eq (a b : Nat) (h1 : Prime a) (h2 : Prime b) (h3 : Divides a b) : a = b := by
+  have : a > 1 := h1.left
+  have : b > 1 := h2.left
+  have : (1 < a ∧ a < b) := by
+    let ⟨k, hk⟩ := h3
+    by_cases k = 0
+    · have : ¬ (b > 1) := by grind
+      contradiction
+    · have : (k > 0) := by omega
+      constructor
+      omega
+      have : a * k = b := hk.right
+      have : (a > 0) := by omega
+      have : a ≤ b := by
+        rw [← hk.right]
+        simpa using Nat.mul_le_mul_left a (show 1 ≤ k by omega)
+      grind [Nat.mul_le_mul]
+      grind [Nat.mul_lt_mul_right]
+      sorry
+
+
+
 -- This recursive definition compiles because x is always reducing.
 theorem exists_smallest_divisor_recursive
     (n : Nat)
@@ -452,6 +474,10 @@ def ListSorted : List Nat → Prop
   | _ :: List.nil => True
   | a :: (b :: bs) => a ≤ b ∧ ListSorted (b :: bs)
 
+theorem sorted_empty : ListSorted [] := by
+  unfold ListSorted
+  trivial
+
 theorem sorted_singleton {a : Nat} : ListSorted [a] := by
   unfold ListSorted
   trivial
@@ -489,6 +515,18 @@ theorem all_lt
       rw [← aa'] at bounded
       have : x ≥ b := all_lt (b :: bs) sorted (by rfl) x membership
       omega
+
+theorem sorted_concat_means_sorted_tail (a : Nat) (as : List Nat) (h : ListSorted (a :: as)) : ListSorted as := by
+  unfold ListSorted at h
+  split at h
+  · contradiction
+  · next head heq =>
+    have : as = [] := by injection ‹a :: as = [head]›
+    rw [this]
+    exact sorted_empty
+  · next a b bs heq =>
+    have : as = (b :: bs) := by injection heq
+    exact this ▸ h.right
 
 theorem prod_is_pos (l : List Nat) (hpos : ∀ n ∈ l, n > 0) : l.prod > 0 := by
   cases h : l
@@ -541,6 +579,72 @@ theorem el_divides_prod (n : Nat) (l : List Nat) (h1 : n ∈ l) (h2 : ∀ n ∈ 
       have : (head :: tail).prod = head * tail.prod := by simp
       rw [this]
       apply divides_of_prod ‹Divides n tail.prod›
+
+theorem prime_product_unsplittable_b (a : Nat) (b : Nat) (p : Nat) (positive : a > 0 ∧ b > 0) (hp : Prime p) (h1 : Divides p (a*b)) (h2 : ¬ Divides p a) : Divides p b := by
+  have := hp.left
+  let ⟨bz, eqx, eqy⟩ := Bezout.exists_bezout p a ⟨show p > 0 by omega, positive.left⟩
+  have hp' : Prime bz.x := eqx ▸ hp
+  have h2' : ¬ Divides bz.x bz.y := eqx ▸ eqy ▸ h2
+
+  -- Our linear combination should be 1 since p doesn't divide a
+  have : bz.a * p + bz.b * a = 1 := by
+    rw [← eqx, ← eqy]
+    rw [show (bz.a * ↑bz.x + bz.b * ↑bz.y = bz.rhs_int) by rfl]
+    rw [← bz.rhs_equals_rhs_int]
+    apply Int.ofNat_inj.mpr
+    exact bz.nondivisible_prime_rhs hp' h2'
+
+  -- Multiply both sides by b
+  have : ((bz.a * p + bz.b * a) * b = 1 * b) := congrArg (· * (b : Int)) this
+  have expr : ((bz.a * p + bz.b * a) * b = b) := by omega
+
+  -- Since p divides a * b, we can substitute a * b = p * k
+  let ⟨k, hk⟩ := h1
+  have : p * k = a * b := hk.right
+  have hpk : p * k = (a : Int) * (b : Int) := by omega
+
+  -- Separate out the factor of p in expr
+  have : (bz.a * b + bz.b * k) * p = ↑b := by
+    rw [Int.add_mul]
+    rw [Int.mul_assoc, Int.mul_comm b p, ← Int.mul_assoc]
+    rw [Int.mul_assoc bz.b k p, Int.mul_comm k p]
+    rw [hpk]
+    rw [← Int.mul_assoc bz.b (a : Int) (b : Int)]
+    rw [← Int.add_mul (bz.a * p) (bz.b * a) b]
+    exact expr
+  let c := (bz.a * b + bz.b * k)
+  have cpEqB : c * p = b := by assumption
+
+  -- We need to prove that c is positive and then turn the whole
+  -- expression into a nat.
+  have : (b : Int) > 0 := by omega
+  by_cases hc : c ≤ 0
+  · have : (p : Int) > 0 := by omega
+    have : (b : Int) ≤ 0 := by
+      rw [← cpEqB]
+      apply Int.mul_nonpos_of_nonpos_of_nonneg
+      repeat omega
+    have : ¬ (b : Int) > 0 := by omega
+    contradiction
+  · let k1 := Int.toNat c
+    have hLt : k1 ≤ b := by
+      apply Int.ofNat_le.mp
+      rw [show k1 = c by omega]
+      rw [show c = c * 1 by omega]
+      rw [← ‹c * p = b›]
+      exact Int.mul_le_mul_of_nonneg_left (show (1 : Int) ≤ p by omega) (show 0 ≤ c by omega)
+    have hMult : p * k1 = b := by
+      apply Int.ofNat_inj.mp
+      rw [← Int.ofNat_mul_ofNat]
+      rw [show k1 = c by omega]
+      rw [Int.mul_comm]
+      exact cpEqB
+    exact ⟨k1, hLt, hMult⟩
+
+theorem prime_product_unsplittable (a : Nat) (b : Nat) (p : Nat) (positive : a > 0 ∧ b > 0) (hp : Prime p) (hd : Divides p (a * b)) : (Divides p a) ∨ (Divides p b) := by
+  by_cases Divides p a
+  · exact Or.inl ‹Divides p a›
+  · exact Or.inr (prime_product_unsplittable_b a b p positive hp hd ‹¬ Divides p a›)
 
 structure PrimeDecomp : Type where
   n : Nat
@@ -623,70 +727,79 @@ namespace PrimeDecomp
     · have eq1 : n = 1 := by omega
       let x := PrimeDecomp.mk 1 [] (by simp) (by simp) (by simp) (by trivial)
       exact ⟨x, eq1 ▸ rfl⟩
+
+  theorem divides_n_is_el (pd : PrimeDecomp) (p : Nat) (h1 : Prime p) (h2 : Divides p pd.n) : p ∈ pd.ps := by
+    cases hPd : pd.ps
+    · have : pd.n = 1 := by
+        rw [← pd.prod, hPd]
+        simp
+      let ⟨x, _, hx⟩ := h2
+      have eq1 : p * x = 1 := by
+        rw [← ‹pd.n = 1›]
+        assumption
+      have : p > 1 := h1.left
+      by_cases hZero : x = 0
+      · have : p * x = 0 := by
+          rw [hZero]
+          omega
+        have : ¬ (p * x = 0) := by omega
+        contradiction
+      · have : x > 0 := by omega
+        have : p * x > 1 := by sorry
+        have : p * x ≠ 1 := by omega
+        contradiction
+    · next head tail =>
+        have : head ∈ pd.ps := by
+          rw [hPd]
+          simp
+        have : head > 1 := (pd.primes head this).left
+        have : head > 0 := by omega
+
+        have : tail.prod > 0 := prod_is_pos tail (by
+          intro n nInTail
+          have : n ∈ (head :: tail) := List.mem_cons_of_mem head nInTail
+          have : n ∈ pd.ps := by
+            rw [hPd]
+            assumption
+          have : n > 1 := (pd.primes n this).left
+          omega
+        )
+        have : pd.n = head * tail.prod := by
+          rw [← pd.prod, hPd]
+          simp
+        have : Divides p (head * tail.prod) := by
+          rw [← this]
+          assumption
+        cases prime_product_unsplittable head tail.prod p ⟨by assumption, by assumption⟩ h1 this
+        · have : p = head := by
+            have : p > 1 := h1.left
+            have : Prime head := pd.primes head (by
+              rw [hPd]
+              simp
+            )
+            sorry
+          simp
+          apply Or.inl
+          assumption
+        · let in_tail : (x : Nat) → (x ∈ tail) → (x ∈ pd.ps) := by
+            intro x hx
+            have : x ∈ (head :: tail) := List.mem_cons_of_mem head hx
+            rw [hPd]
+            assumption
+          have nPos : tail.prod > 0 := prod_is_pos tail (by
+            intro x hx
+            have : x > 1 := (pd.primes x (in_tail x hx)).left
+            omega
+          )
+          let newPD := PrimeDecomp.mk tail.prod tail nPos rfl (by
+            intro x hx
+            exact pd.primes x (in_tail x hx)
+          ) (sorted_concat_means_sorted_tail head tail (hPd ▸ pd.sorted))
+          have : newPD.n < pd.n := by sorry
+          have : p ∈ tail := divides_n_is_el newPD p h1 ‹Divides p tail.prod›
+          simp
+          apply Or.inr
+          assumption
+termination_by pd.n
+
 end PrimeDecomp
-
-theorem prime_product_unsplittable_b (a : Nat) (b : Nat) (p : Nat) (positive : a > 0 ∧ b > 0) (hp : Prime p) (h1 : Divides p (a*b)) (h2 : ¬ Divides p a) : Divides p b := by
-  have := hp.left
-  let ⟨bz, eqx, eqy⟩ := Bezout.exists_bezout p a ⟨show p > 0 by omega, positive.left⟩
-  have hp' : Prime bz.x := eqx ▸ hp
-  have h2' : ¬ Divides bz.x bz.y := eqx ▸ eqy ▸ h2
-
-  -- Our linear combination should be 1 since p doesn't divide a
-  have : bz.a * p + bz.b * a = 1 := by
-    rw [← eqx, ← eqy]
-    rw [show (bz.a * ↑bz.x + bz.b * ↑bz.y = bz.rhs_int) by rfl]
-    rw [← bz.rhs_equals_rhs_int]
-    apply Int.ofNat_inj.mpr
-    exact bz.nondivisible_prime_rhs hp' h2'
-
-  -- Multiply both sides by b
-  have : ((bz.a * p + bz.b * a) * b = 1 * b) := congrArg (· * (b : Int)) this
-  have expr : ((bz.a * p + bz.b * a) * b = b) := by omega
-
-  -- Since p divides a * b, we can substitute a * b = p * k
-  let ⟨k, hk⟩ := h1
-  have : p * k = a * b := hk.right
-  have hpk : p * k = (a : Int) * (b : Int) := by omega
-
-  -- Separate out the factor of p in expr
-  have : (bz.a * b + bz.b * k) * p = ↑b := by
-    rw [Int.add_mul]
-    rw [Int.mul_assoc, Int.mul_comm b p, ← Int.mul_assoc]
-    rw [Int.mul_assoc bz.b k p, Int.mul_comm k p]
-    rw [hpk]
-    rw [← Int.mul_assoc bz.b (a : Int) (b : Int)]
-    rw [← Int.add_mul (bz.a * p) (bz.b * a) b]
-    exact expr
-  let c := (bz.a * b + bz.b * k)
-  have cpEqB : c * p = b := by assumption
-
-  -- We need to prove that c is positive and then turn the whole
-  -- expression into a nat.
-  have : (b : Int) > 0 := by omega
-  by_cases hc : c ≤ 0
-  · have : (p : Int) > 0 := by omega
-    have : (b : Int) ≤ 0 := by
-      rw [← cpEqB]
-      apply Int.mul_nonpos_of_nonpos_of_nonneg
-      repeat omega
-    have : ¬ (b : Int) > 0 := by omega
-    contradiction
-  · let k1 := Int.toNat c
-    have hLt : k1 ≤ b := by
-      apply Int.ofNat_le.mp
-      rw [show k1 = c by omega]
-      rw [show c = c * 1 by omega]
-      rw [← ‹c * p = b›]
-      exact Int.mul_le_mul_of_nonneg_left (show (1 : Int) ≤ p by omega) (show 0 ≤ c by omega)
-    have hMult : p * k1 = b := by
-      apply Int.ofNat_inj.mp
-      rw [← Int.ofNat_mul_ofNat]
-      rw [show k1 = c by omega]
-      rw [Int.mul_comm]
-      exact cpEqB
-    exact ⟨k1, hLt, hMult⟩
-
-theorem prime_product_unsplittable (a : Nat) (b : Nat) (p : Nat) (positive : a > 0 ∧ b > 0) (hp : Prime p) (hd : Divides p (a * b)) : (Divides p a) ∨ (Divides p b) := by
-  by_cases Divides p a
-  · exact Or.inl ‹Divides p a›
-  · exact Or.inr (prime_product_unsplittable_b a b p positive hp hd ‹¬ Divides p a›)
