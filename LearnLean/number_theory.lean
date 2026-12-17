@@ -288,8 +288,9 @@ theorem divides_trans {a b c : Nat} (h1 : Divides a b) (h2 : Divides b c) : (Div
 theorem divides_primes_eq (a b : Nat) (h1 : Prime a) (h2 : Prime b) (h3 : Divides a b) : a = b := by
   have : a > 1 := h1.left
   have : b > 1 := h2.left
+  let ⟨k, hk⟩ := h3
+  false_or_by_contra
   have : (1 < a ∧ a < b) := by
-    let ⟨k, hk⟩ := h3
     by_cases k = 0
     · have : ¬ (b > 1) := by grind
       contradiction
@@ -300,12 +301,9 @@ theorem divides_primes_eq (a b : Nat) (h1 : Prime a) (h2 : Prime b) (h3 : Divide
       have : (a > 0) := by omega
       have : a ≤ b := by
         rw [← hk.right]
-        simpa using Nat.mul_le_mul_left a (show 1 ≤ k by omega)
-      grind [Nat.mul_le_mul]
-      grind [Nat.mul_lt_mul_right]
-      sorry
-
-
+        exact Nat.le_mul_of_pos_right a ‹0 < k›
+      omega
+  exact h2.right a ‹1 < a ∧ a < b› ‹Divides a b›
 
 -- This recursive definition compiles because x is always reducing.
 theorem exists_smallest_divisor_recursive
@@ -744,10 +742,7 @@ namespace PrimeDecomp
           omega
         have : ¬ (p * x = 0) := by omega
         contradiction
-      · have : x > 0 := by omega
-        have : p * x > 1 := by sorry
-        have : p * x ≠ 1 := by omega
-        contradiction
+      · grind
     · next head tail =>
         have : head ∈ pd.ps := by
           rw [hPd]
@@ -777,7 +772,8 @@ namespace PrimeDecomp
               rw [hPd]
               simp
             )
-            sorry
+            apply divides_primes_eq
+            repeat assumption
           simp
           apply Or.inl
           assumption
@@ -795,7 +791,14 @@ namespace PrimeDecomp
             intro x hx
             exact pd.primes x (in_tail x hx)
           ) (sorted_concat_means_sorted_tail head tail (hPd ▸ pd.sorted))
-          have : newPD.n < pd.n := by sorry
+          have : newPD.n < pd.n := by
+            rw [← newPD.prod, (show newPD.ps = tail by rfl)]
+            rw [← pd.prod, hPd]
+            simp
+            have : tail.prod > 0 := by
+              rw [newPD.prod]
+              exact newPD.positive
+            exact (Nat.lt_mul_iff_one_lt_left ‹tail.prod > 0›).mpr ‹head > 1›
           have : p ∈ tail := divides_n_is_el newPD p h1 ‹Divides p tail.prod›
           simp
           apply Or.inr
