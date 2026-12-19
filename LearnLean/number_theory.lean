@@ -10,7 +10,7 @@ def Prime (n : Nat) : Prop :=
 def Composite (n : Nat) : Prop := (n > 1) ∧ (¬ Prime n)
 
 def SmallestDivisor (x : Nat) (n : Nat) : Prop :=
-  (x > 1) ∧ (Divides x n) ∧ (∀ y : Nat, (y > 1) ∧ (Divides y n) → y ≥ x)
+  (x > 1) ∧ (Divides x n) ∧ (∀ y : Nat, (y > 1) ∧ (Divides y n) → x ≤ y)
 
 private theorem residual_division_recursive (a : Nat) (b : Nat) (d : Nat) (r : Nat) (h1 : b > 0) (h2 : d*b + r = a)
     : ∃ (d' : Nat) (r' : Nat), (r' < b) ∧ (d' * b + r' = a) := by
@@ -82,7 +82,7 @@ namespace Bezout
     omega
 
   -- Reverse the x and y (and corresponding coefficients)
-  def reverse_bezout (bz : Bezout) : Bezout :=
+  def reverse (bz : Bezout) : Bezout :=
     Bezout.mk bz.y bz.x bz.b bz.a ⟨bz.nonzero.right, bz.nonzero.left⟩ (by
       rw [← Int.add_comm (bz.a * bz.x) (bz.b * bz.y)]
       apply bz.positive
@@ -94,22 +94,22 @@ namespace Bezout
       trivial
     )
 
-  theorem reverse_bezout_eq_fields (bz : Bezout)
-      : (reverse_bezout bz).x = bz.y ∧
-        (reverse_bezout bz).y = bz.x ∧
-        (reverse_bezout bz).a = bz.b ∧
-        (reverse_bezout bz).b = bz.a := by
-    have zb := reverse_bezout bz
+  theorem reverse_eq_fields (bz : Bezout)
+      : (reverse bz).x = bz.y ∧
+        (reverse bz).y = bz.x ∧
+        (reverse bz).a = bz.b ∧
+        (reverse bz).b = bz.a := by
+    have zb := reverse bz
     trivial
 
-  theorem reverse_bezout_eq (bz : Bezout)
-      : (reverse_bezout bz).x = bz.y ∧
-        (reverse_bezout bz).y = bz.x ∧
-        (reverse_bezout bz).a = bz.b ∧
-        (reverse_bezout bz).b = bz.a ∧
-        (rhs bz) = (rhs (reverse_bezout bz)) := by
-    have zb := reverse_bezout bz
-    have ⟨x', y', a', b'⟩ := reverse_bezout_eq_fields bz
+  theorem reverse_eq (bz : Bezout)
+      : (reverse bz).x = bz.y ∧
+        (reverse bz).y = bz.x ∧
+        (reverse bz).a = bz.b ∧
+        (reverse bz).b = bz.a ∧
+        (rhs bz) = (rhs (reverse bz)) := by
+    have zb := reverse bz
+    have ⟨x', y', a', b'⟩ := reverse_eq_fields bz
     unfold rhs rhs_int
     rw [x', y', a', b']
     simp [Int.add_comm]
@@ -127,9 +127,9 @@ namespace Bezout
     contradiction
 
   theorem rhs_le_y (bz : Bezout) : (rhs bz) ≤ bz.y := by
-    have ⟨hx, _, _, _, hrhs⟩ := reverse_bezout_eq bz
+    have ⟨hx, _, _, _, hrhs⟩ := reverse_eq bz
     rw [hrhs, ← hx]
-    exact rhs_le_x (reverse_bezout bz)
+    exact rhs_le_x (reverse bz)
 
   theorem rhs_divides_x (bz : Bezout) : Divides (rhs bz) bz.x := by
     let d := rhs bz
@@ -162,9 +162,9 @@ namespace Bezout
     exact ⟨q, bound, hQD⟩
 
   theorem rhs_divides_y (bz : Bezout) : Divides (rhs bz) bz.y := by
-    have ⟨hx, _, _, _, hrhs⟩ := reverse_bezout_eq bz
+    have ⟨hx, _, _, _, hrhs⟩ := reverse_eq bz
     rw [hrhs, ← hx]
-    exact rhs_divides_x (reverse_bezout bz)
+    exact rhs_divides_x (reverse bz)
 
   theorem prime_rhs (bz : Bezout) (h : Prime bz.x) : ((rhs bz) = 1) ∨ ((rhs bz) = bz.x) := by
     by_cases (rhs bz) = 1
@@ -359,13 +359,13 @@ def ListSorted : List Nat → Prop
 theorem sorted_empty : ListSorted [] := by unfold ListSorted ; trivial
 theorem sorted_singleton {a : Nat} : ListSorted [a] := by unfold ListSorted ; trivial
 
-theorem all_lt_first
+theorem first_le_rest
     {a : Nat}
     {as : List Nat}
     (ps : List Nat)
     (h1 : ListSorted ps)
     (h2 : ps = (a :: as))
-    : ∀ x ∈ ps, x ≥ a := by
+    : ∀ x ∈ ps, a ≤ x := by
   intro x membership
   unfold ListSorted at h1
   rw [h2] at h1
@@ -383,7 +383,7 @@ theorem all_lt_first
     · have : as = b :: bs := by injection (aa' ▸ heq) -- needed for termination
       have membership : x ∈ (b :: bs) := by grind
       rw [← aa'] at bounded
-      have : x ≥ b := all_lt_first (b :: bs) sorted (by rfl) x membership
+      have : x ≥ b := first_le_rest (b :: bs) sorted (by rfl) x membership
       omega
 
 theorem sorted_concat_means_sorted_tail (a : Nat) (as : List Nat) (h : ListSorted (a :: as)) : ListSorted as := by
@@ -402,7 +402,7 @@ theorem prod_is_pos (l : List Nat) (hpos : ∀ n ∈ l, n > 0) : l.prod > 0 := b
     apply Nat.mul_pos
     repeat assumption
 
-theorem el_divides_prod (n : Nat) (l : List Nat) (h1 : n ∈ l) (h2 : ∀ n ∈ l, n > 0) : Divides n l.prod := by
+theorem mem_divides_prod (n : Nat) (l : List Nat) (h1 : n ∈ l) (h2 : ∀ n ∈ l, n > 0) : Divides n l.prod := by
   have prodPos : l.prod > 0 := prod_is_pos l h2
   cases hPd : l
   · -- Empty list cannot contain any elements, so we get a contradiction
@@ -417,7 +417,7 @@ theorem el_divides_prod (n : Nat) (l : List Nat) (h1 : n ∈ l) (h2 : ∀ n ∈ 
       exact lt
       rfl
     · simp
-      have : Divides n tail.prod := el_divides_prod n tail ‹n ∈ tail› (by grind)
+      have : Divides n tail.prod := mem_divides_prod n tail ‹n ∈ tail› (by grind)
       exact divides_of_prod ‹Divides n tail.prod›
 
 theorem prime_product_unsplittable_b (a : Nat) (b : Nat) (p : Nat) (positive : a > 0 ∧ b > 0) (hp : Prime p) (h1 : Divides p (a*b)) (h2 : ¬ Divides p a) : Divides p b := by
@@ -450,22 +450,19 @@ theorem prime_product_unsplittable_b (a : Nat) (b : Nat) (p : Nat) (positive : a
   -- We need to prove that c is positive and then turn the whole
   -- expression into a nat.
   have : (b : Int) > 0 := by omega
-  by_cases hc : c ≤ 0
-  · have : (p : Int) > 0 := by omega
+  have : c > 0 := by
+    false_or_by_contra
+    have : (p : Int) > 0 := by omega
     have : (b : Int) ≤ 0 := by
       rw [← cpEqB]
       apply Int.mul_nonpos_of_nonpos_of_nonneg
       repeat omega
-    grind -- Show contradiction
-  · let k1 := Int.toNat c
-    have hMult : p * k1 = b := by grind
-    have hLt : k1 ≤ b := by
-      apply Int.ofNat_le.mp
-      rw [show k1 = c by omega]
-      rw [show c = c * 1 by omega]
-      rw [← ‹c * p = b›]
-      exact Int.mul_le_mul_of_nonneg_left (show (1 : Int) ≤ p by omega) (show 0 ≤ c by omega)
-    exact ⟨k1, hLt, hMult⟩
+    grind
+
+  let k1 := Int.toNat c
+  have hMult : p * k1 = b := by grind
+  have hLt : k1 ≤ b := by cases p <;> grind
+  exact ⟨k1, hLt, hMult⟩
 
 theorem prime_product_unsplittable (a : Nat) (b : Nat) (p : Nat) (positive : a > 0 ∧ b > 0) (hp : Prime p) (hd : Divides p (a * b)) : (Divides p a) ∨ (Divides p b) := by
   by_cases Divides p a
@@ -482,9 +479,9 @@ structure PrimeDecomp : Type where
 
 namespace PrimeDecomp
 
-  theorem el_divides_n (pd : PrimeDecomp) (n : Nat) (h : n ∈ pd.ps) : Divides n pd.n := by
+  theorem mem_divides_n (pd : PrimeDecomp) (n : Nat) (h : n ∈ pd.ps) : Divides n pd.n := by
     rw [← pd.prod]
-    apply el_divides_prod n pd.ps (by grind) (fun n hn => by
+    apply mem_divides_prod n pd.ps (by grind) (fun n hn => by
       have := (pd.primes n hn).left
       omega
     )
@@ -528,7 +525,7 @@ namespace PrimeDecomp
       · trivial
       · trivial
       · next _ b' _ _ =>
-        have : Divides b' r := by grind [el_divides_n]
+        have : Divides b' r := by grind [mem_divides_n]
         have : Divides b' n := by grind [divides_trans]
         have : Prime b' := by grind
         have : b' ≥ p := hSmallest.right.right b' ⟨‹Prime b'›.left, ‹Divides b' n›⟩
@@ -537,7 +534,15 @@ namespace PrimeDecomp
     let x := PrimeDecomp.mk n out (by omega) hOutProd hOutPrime hOutSorted
     exact ⟨x, rfl⟩
 
-  theorem divides_n_is_el (pd : PrimeDecomp) (p : Nat) (h1 : Prime p) (h2 : Divides p pd.n) : p ∈ pd.ps := by
+  theorem tail_decomp (pd : PrimeDecomp) (head : Nat) (tail : List Nat) (h : pd.ps = head :: tail) : ∃ (pd' : PrimeDecomp), (pd'.ps = tail) := by
+    have tailPos : tail.prod > 0 := prod_is_pos tail (fun n _ =>
+      by grind [(pd.primes n (by grind)).left]
+    )
+    let newPD := PrimeDecomp.mk tail.prod tail tailPos rfl (fun x _ => pd.primes x (by grind))
+      (sorted_concat_means_sorted_tail head tail (h ▸ pd.sorted))
+    exact ⟨newPD, rfl⟩
+
+  theorem divides_n_is_mem (pd : PrimeDecomp) (p : Nat) (h1 : Prime p) (h2 : Divides p pd.n) : p ∈ pd.ps := by
     cases hPd : pd.ps
 
     -- In this case, pd.ps = [], so we are showing a contradiction.
@@ -561,16 +566,108 @@ namespace PrimeDecomp
       cases prime_product_unsplittable head tail.prod p ⟨by assumption, by assumption⟩ h1 this
       · have : p = head := divides_primes_eq p head h1 (by grind [pd.primes]) ‹Divides p head›
         grind
-      · let newPD := PrimeDecomp.mk tail.prod tail nPos rfl (fun x _ => pd.primes x (by grind))
-          (sorted_concat_means_sorted_tail head tail (hPd ▸ pd.sorted))
+      · let ⟨newPD, hEq⟩ := tail_decomp pd head tail hPd
         have : newPD.n < pd.n := by
-          rw [← newPD.prod, (show newPD.ps = tail by rfl)]
+          rw [← newPD.prod, hEq]
           rw [← pd.prod, hPd]
           simp
           exact (Nat.lt_mul_iff_one_lt_left ‹tail.prod > 0›).mpr ‹head > 1›
-        have : p ∈ tail := divides_n_is_el newPD p h1 ‹Divides p tail.prod›
+        have : p ∈ newPD.ps := divides_n_is_mem newPD p h1 (by grind [newPD.prod])
         grind
+  termination_by pd.n
 
-termination_by pd.n
+  theorem nonempty_gt_1 (pd : PrimeDecomp) (h : pd.ps ≠ []) : pd.n > 1 := by
+    cases hPd : pd.ps
+    contradiction
+    next head tail =>
+      have : pd.n = head * tail.prod := by grind [pd.prod]
+      rw [this]
+      have : head > 1 := (pd.primes head (by grind)).left
+      have : tail.prod ≥ 1 := prod_is_pos tail (fun x hx => by
+        have : x ∈ pd.ps := by grind
+        grind [(pd.primes x this).left]
+      )
+      have : 0 < tail.prod := by omega
+      simp
+      match hTP : tail.prod with
+      | 0 => grind
+      | 1 => grind
+      | (n + 1 + 1) => grind
+
+  private theorem diff_head_diff_n
+      (pd1 : PrimeDecomp)
+      (pd2 : PrimeDecomp)
+      (head1 : Nat)
+      (tail1 : List Nat)
+      (h1 : pd1.ps = head1 :: tail1)
+      (head2 : Nat)
+      (tail2 : List Nat)
+      (h2 : pd2.ps = head2 :: tail2)
+      (hne : head1 ≠ head2) : pd1.n ≠ pd2.n := by
+    by_cases head1 < head2
+    · false_or_by_contra
+      have heq : pd1.n = pd2.n := by assumption
+      have : Prime head1 := by grind [pd1.primes]
+      have : Divides head1 pd1.n := mem_divides_n pd1 head1 (by grind)
+      have : Divides head1 pd2.n := heq ▸ this
+      have : head1 ∈ pd2.ps := divides_n_is_mem pd2 head1 (by grind [pd1.primes]) this
+      have : head2 ≤ head1 := first_le_rest pd2.ps pd2.sorted h2 head1 this
+      grind
+    · -- Show the symmetrical case using recursion
+      have : head2 < head1 := by grind
+      have := diff_head_diff_n pd2 pd1 head2 tail2 h2 head1 tail1 h1 (by grind)
+      grind
+  termination_by head1
+
+  theorem unique (pd1 : PrimeDecomp) (pd2 : PrimeDecomp) (h : pd1.n = pd2.n) : pd1.ps = pd2.ps := by
+    -- Handle the empty cases first, before we can recurse pairwise.
+    cases hPd1 : pd1.ps
+
+    -- pd1 is empty
+    cases hPd2 : pd2.ps
+    · -- both pd1 and pd2 are empty
+      grind
+    · -- pd1 is empty but pd2 is not
+      have : pd1.n = 1 := by grind [pd1.prod]
+      have : pd2.n > 1 := nonempty_gt_1 pd2 (by grind)
+      grind
+
+    -- pd1 is non-empty
+    next head1 tail1 =>
+      cases hPd2 : pd2.ps
+
+      -- pd2 is empty while pd1 is non-empty
+      have : pd1.n > 1 := nonempty_gt_1 pd1 (by grind)
+      have : pd2.n = 1 := by grind [pd2.prod]
+      grind
+
+      -- Both pd1 and pd2 are non-empty
+      next head2 tail2 =>
+        by_cases head1 = head2
+        · -- Recursive case where the first elements match.
+          let ⟨newPD1, hsplit1⟩ := tail_decomp pd1 head1 tail1 hPd1
+          let ⟨newPD2, hsplit2⟩ := tail_decomp pd2 head2 tail2 hPd2
+          have : head1 * newPD1.n = pd1.n := by
+            rw [← newPD1.prod, ← pd1.prod, hPd1, hsplit1]
+            simp
+          have : head2 * newPD2.n = pd2.n := by
+            rw [← newPD2.prod, ← pd2.prod, hPd2, hsplit2]
+            simp
+          have : 1 < head1 := by grind [(pd1.primes head1 (by grind)).left]
+          have : 0 < head1 := by omega
+          have hRec : newPD1.n = newPD2.n := by grind [Nat.eq_of_mul_eq_mul_left]
+          rw [‹head1 = head2›, ← hsplit1, ← hsplit2]
+          simp
+          have : newPD1.n < pd1.n := by
+            rw [← ‹head1 * newPD1.n = pd1.n›]
+            have : newPD1.n > 0 := newPD1.positive
+            match h : head1 with
+            | 0 => grind
+            | 1 => grind
+            | n + 1 + 1 => grind
+          exact unique newPD1 newPD2 hRec
+        · have : head1 ≠ head2 := by assumption
+          grind [diff_head_diff_n]
+  termination_by pd1.n
 
 end PrimeDecomp
