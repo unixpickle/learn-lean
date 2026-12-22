@@ -12,6 +12,11 @@ def Composite (n : Nat) : Prop := (n > 1) ∧ (¬ Prime n)
 def SmallestDivisor (x : Nat) (n : Nat) : Prop :=
   (x > 1) ∧ (Divides x n) ∧ (∀ y : Nat, (y > 1) ∧ (Divides y n) → x ≤ y)
 
+def CommonDivisor (n : Nat) (x : Nat) (y : Nat) : Prop := Divides n x ∧ Divides n y
+
+def GCD (n : Nat) (x : Nat) (y : Nat) : Prop :=
+  CommonDivisor n x y ∧ ∀ n' : Nat, CommonDivisor n' x y → n' ≤ n
+
 private theorem residual_division_recursive (a : Nat) (b : Nat) (d : Nat) (r : Nat) (h1 : b > 0) (h2 : d*b + r = a)
     : ∃ (d' : Nat) (r' : Nat), (r' < b) ∧ (d' * b + r' = a) := by
   by_cases r < b
@@ -27,6 +32,53 @@ theorem residual_division (a : Nat) (b : Nat) (h : b > 0) : ∃ (d : Nat) (r : N
   let d := 0
   have : d*b + r = a := by simp [r, d]
   exact residual_division_recursive a b d r h this
+
+theorem zero_divides_only_zero (a : Nat) (h : Divides 0 a) : a = 0 := by
+  let ⟨x, hx⟩ := h
+  have : 0 * x = a := hx.right
+  apply Eq.symm
+  omega
+
+theorem everything_divides_zero (a : Nat) : Divides a 0 := by
+  constructor
+  let x : Nat := 0
+  have h1 : x ≤ 0 := by trivial
+  have h2 : a * x = 0 := by omega
+  exact ⟨h1, h2⟩
+
+theorem divisor_le_dividend (a b : Nat) (h : Divides a b) (pos : 0 < b) : a ≤ b := by
+  let ⟨r, _⟩ := h
+  cases r <;> grind
+
+theorem divides_of_prod {a b c : Nat} (h1 : Divides a b) : (Divides a (c * b)) := by
+  let ⟨k, bound, hk⟩ := h1
+  have : k * c ≤ c * b := by
+    rw [Nat.mul_comm k c]
+    exact Nat.mul_le_mul_left c bound
+  exact ⟨k * c, by assumption, by grind [Nat.mul_assoc a k c, Nat.mul_comm b c]⟩
+
+theorem divides_trans {a b c : Nat} (h1 : Divides a b) (h2 : Divides b c) : (Divides a c) := by
+  by_cases aZero : (a = 0)
+  · have bZero : b = 0 := (zero_divides_only_zero b) (aZero ▸ h1)
+    have cZero : c = 0 := (zero_divides_only_zero c) (bZero ▸ h2)
+    simp [cZero]
+    apply everything_divides_zero a
+  · by_cases bZero : (b = 0)
+    · have cZero : c = 0 := (zero_divides_only_zero c) (bZero ▸ h2)
+      simp [cZero]
+      apply everything_divides_zero a
+    · let ⟨k1, ha⟩ := h1
+      let ⟨k2, hb⟩ := h2
+      have h3 : a * (k1 * k2) = c := by grind
+      apply Exists.intro (k1 * k2)
+      cases a <;> grind
+
+theorem divides_primes_eq (a b : Nat) (h1 : Prime a) (h2 : Prime b) (h3 : Divides a b) : a = b := by
+  have : a > 1 := h1.left
+  have : b > 1 := h2.left
+  let ⟨k, hk⟩ := h3
+  false_or_by_contra
+  cases k <;> grind [h2.right]
 
 -- A minimal integer linear combination of two natural numbers.
 -- The rhs happens to be the GCD of the two numbers.
@@ -184,50 +236,38 @@ namespace Bezout
       rw [‹(rhs bz) = bz.x›] at this
       contradiction
 
+  private theorem common_divisor_rhs
+      (bz : Bezout)
+      (n : Nat)
+      (h : CommonDivisor n bz.x bz.y)
+      : Divides n (rhs bz) := by
+    let ⟨rx, rxBound, hrx⟩ := h.left
+    let ⟨ry, ryBound, hry⟩ := h.right
+    have : rhs_int bz = bz.a * (n * rx) + bz.b * (n * ry) := by
+      simp [rhs_int, ← hrx, ← hry]
+    let c := bz.a * rx + bz.b * ry
+    have hnc : rhs_int bz = n * c := by grind
+    have : rhs_int bz > 0 := by grind [rhs_int, bz.positive]
+    have : c > 0 := by
+      false_or_by_contra
+      have : rhs_int bz ≤ 0 := by
+        rw [hnc]
+        exact Int.mul_nonpos_of_nonneg_of_nonpos (by omega) (by omega)
+      grind
+    let cNat := Int.toNat c
+    have : n * cNat = (rhs bz) := by grind [bz.rhs_equals_rhs_int]
+    have : cNat ≤ (rhs bz) := by cases n <;> grind
+    exact ⟨cNat, by trivial⟩
+
+  theorem rhs_is_gcd (bz : Bezout) : GCD (rhs bz) bz.x bz.y := by
+    constructor
+    exact ⟨bz.rhs_divides_x, bz.rhs_divides_y⟩
+    intros n nCommon
+    apply divisor_le_dividend
+    exact common_divisor_rhs bz n nCommon
+    exact bz.rhs_positive
+
 end Bezout
-
-theorem zero_divides_only_zero (a : Nat) (h : Divides 0 a) : a = 0 := by
-  let ⟨x, hx⟩ := h
-  have : 0 * x = a := hx.right
-  apply Eq.symm
-  omega
-
-theorem everything_divides_zero (a : Nat) : Divides a 0 := by
-  constructor
-  let x : Nat := 0
-  have h1 : x ≤ 0 := by trivial
-  have h2 : a * x = 0 := by omega
-  exact ⟨h1, h2⟩
-
-theorem divides_of_prod {a b c : Nat} (h1 : Divides a b) : (Divides a (c * b)) := by
-  let ⟨k, bound, hk⟩ := h1
-  have : k * c ≤ c * b := by
-    rw [Nat.mul_comm k c]
-    exact Nat.mul_le_mul_left c bound
-  exact ⟨k * c, by assumption, by grind [Nat.mul_assoc a k c, Nat.mul_comm b c]⟩
-
-theorem divides_trans {a b c : Nat} (h1 : Divides a b) (h2 : Divides b c) : (Divides a c) := by
-  by_cases aZero : (a = 0)
-  · have bZero : b = 0 := (zero_divides_only_zero b) (aZero ▸ h1)
-    have cZero : c = 0 := (zero_divides_only_zero c) (bZero ▸ h2)
-    simp [cZero]
-    apply everything_divides_zero a
-  · by_cases bZero : (b = 0)
-    · have cZero : c = 0 := (zero_divides_only_zero c) (bZero ▸ h2)
-      simp [cZero]
-      apply everything_divides_zero a
-    · let ⟨k1, ha⟩ := h1
-      let ⟨k2, hb⟩ := h2
-      have h3 : a * (k1 * k2) = c := by grind
-      apply Exists.intro (k1 * k2)
-      cases a <;> grind
-
-theorem divides_primes_eq (a b : Nat) (h1 : Prime a) (h2 : Prime b) (h3 : Divides a b) : a = b := by
-  have : a > 1 := h1.left
-  have : b > 1 := h2.left
-  let ⟨k, hk⟩ := h3
-  false_or_by_contra
-  cases k <;> grind [h2.right]
 
 private theorem exists_smallest_divisor_recursive
     (n : Nat)
