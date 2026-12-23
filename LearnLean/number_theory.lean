@@ -736,6 +736,32 @@ def euclid_algorithm (a b : Nat) : Nat :=
       euclid_algorithm b (a % b)
 termination_by b
 
+theorem euclid_algorithm_symm (a b : Nat) : euclid_algorithm a b = euclid_algorithm b a := by
+  by_cases a = b
+  · rw [‹a = b›]
+  · by_cases comp : a < b
+    · conv =>
+        lhs
+        unfold euclid_algorithm
+      simp [comp]
+    · conv =>
+        rhs
+        unfold euclid_algorithm
+      simp [show b < a by omega]
+
+theorem euclid_algorithm_pos (a b : Nat) (h : a > 0 ∨ b > 0) : euclid_algorithm a b > 0 := by
+  unfold euclid_algorithm
+  by_cases hlt : a < b
+  · simp [hlt]
+    exact euclid_algorithm_pos b a h.symm
+  · simp [hlt]
+    by_cases hb : b = 0
+    · simp [hb]
+      simp [(show 0 < a by omega)]
+    · simp [hb]
+      have : a % b < b := Nat.mod_lt a (show 0 < b by omega)
+      exact euclid_algorithm_pos b (a % b) (by omega)
+
 private theorem mod_division (x a b : Nat) (h1 : Divides x b) (h2 : Divides x (a % b)) : Divides x a := by
   by_cases hx0 : x = 0
   -- In this case, b must be zero, and (a % b) must be zero.
@@ -760,6 +786,36 @@ private theorem mod_division (x a b : Nat) (h1 : Divides x b) (h2 : Divides x (a
   constructor
   trivial
 
+private theorem mod_shares_common_divisor
+    (x a b : Nat)
+    (h : CommonDivisor x a b)
+    : CommonDivisor x b (a % b) := by
+  let ⟨ha, hb⟩ := h
+  constructor
+  exact hb
+
+  by_cases hx0 : x = 0
+  -- In this case, b and a must be zero
+  have : b = 0 := zero_divides_only_zero b (hx0 ▸ hb)
+  have : a = 0 := zero_divides_only_zero a (hx0 ▸ ha)
+  rw [this]
+  exact everything_divides_zero x
+
+  -- Other case: we have ruled out that x is 0.
+  have : 0 < x := by omega
+
+  let ⟨ra, rABound, ha⟩ := ha
+  let ⟨rb, rBBound, hb⟩ := hb
+  let q := a / b
+  have : x * ra - x * q * rb = (a % b) := by
+    simp [ha]
+    grind [Nat.mod_add_div]
+  have : x * (ra - q * rb) = (a % b) := by grind [Nat.mul_sub]
+  let r := ra - q * rb
+  have bound : r ≤ a % b := by cases x <;> grind
+  have eq : x * r = a % b := by grind
+  exact ⟨r, bound, eq⟩
+
 theorem euclid_algorithm_divides (a b : Nat) : CommonDivisor (euclid_algorithm a b) a b := by
   by_cases h : a < b
   · unfold euclid_algorithm
@@ -778,3 +834,34 @@ theorem euclid_algorithm_divides (a b : Nat) : CommonDivisor (euclid_algorithm a
       have ⟨db, daModB⟩ := euclid_algorithm_divides b (a % b)
       let x := euclid_algorithm b (a % b)
       exact ⟨mod_division x a b db daModB, by trivial⟩
+
+private theorem euclid_algorithm_preserves_cd
+    (x a b : Nat)
+    (h : CommonDivisor x a b)
+    : Divides x (euclid_algorithm a b) := by
+  by_cases hAb : a < b
+  · unfold euclid_algorithm
+    simp [hAb]
+    have hRev : CommonDivisor x b a := by grind [CommonDivisor]
+    have h1 : Divides x (euclid_algorithm b a) := euclid_algorithm_preserves_cd x b a hRev
+    assumption
+  · unfold euclid_algorithm
+    simp [hAb]
+    by_cases h1 : b = 0
+    · simp [h1]
+      exact h.left
+    · simp [h1]
+      have : a % b < b := Nat.mod_lt a (by omega) -- Termination condition
+      have : CommonDivisor x b (a % b) := mod_shares_common_divisor x a b h
+      exact euclid_algorithm_preserves_cd x b (a % b) this
+termination_by b
+
+theorem euclid_algorithm_gcd
+    (a b : Nat)
+    (positive : a > 0 ∨ b > 0)
+    : GCD (euclid_algorithm a b) a b := by
+  constructor
+  exact euclid_algorithm_divides a b
+  intro n hn
+  have hDiv : Divides n (euclid_algorithm a b) := euclid_algorithm_preserves_cd n a b hn
+  exact divisor_le_dividend _ _ hDiv (euclid_algorithm_pos a b positive)
