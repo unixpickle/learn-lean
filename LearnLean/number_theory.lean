@@ -46,6 +46,12 @@ theorem everything_divides_zero (a : Nat) : Divides a 0 := by
   have h2 : a * x = 0 := by omega
   exact ⟨h1, h2⟩
 
+theorem self_divides_self (a : Nat) : Divides a a := by
+  by_cases h : a = 0
+  · rw [h]
+    exact everything_divides_zero 0
+  · exact ⟨1, by omega⟩
+
 theorem divisor_le_dividend (a b : Nat) (h : Divides a b) (pos : 0 < b) : a ≤ b := by
   let ⟨r, _⟩ := h
   cases r <;> grind
@@ -121,14 +127,14 @@ namespace Bezout
 
   def rhs_int (bz : Bezout) : Int := bz.a * bz.x + bz.b*bz.y
 
-  def rhs (bz : Bezout) : Nat := Int.toNat (rhs_int bz)
+  def rhs (bz : Bezout) : Nat := Int.toNat (bz.rhs_int)
 
-  theorem rhs_equals_rhs_int (bz : Bezout) : ↑(rhs bz) = (rhs_int bz) := by
-    have : (rhs_int bz > 0) := bz.positive
+  theorem rhs_equals_rhs_int (bz : Bezout) : ↑bz.rhs = (bz.rhs_int) := by
+    have : (bz.rhs_int > 0) := bz.positive
     unfold rhs
     omega
 
-  theorem rhs_positive (bz : Bezout) : (rhs bz) > 0 := by
+  theorem rhs_positive (bz : Bezout) : bz.rhs > 0 := by
     unfold rhs rhs_int
     have := bz.positive
     omega
@@ -147,30 +153,28 @@ namespace Bezout
     )
 
   theorem reverse_eq_fields (bz : Bezout)
-      : (reverse bz).x = bz.y ∧
-        (reverse bz).y = bz.x ∧
-        (reverse bz).a = bz.b ∧
-        (reverse bz).b = bz.a := by
-    have zb := reverse bz
+      : bz.reverse.x = bz.y ∧
+        bz.reverse.y = bz.x ∧
+        bz.reverse.a = bz.b ∧
+        bz.reverse.b = bz.a := by
     trivial
 
   theorem reverse_eq (bz : Bezout)
-      : (reverse bz).x = bz.y ∧
-        (reverse bz).y = bz.x ∧
-        (reverse bz).a = bz.b ∧
-        (reverse bz).b = bz.a ∧
-        (rhs bz) = (rhs (reverse bz)) := by
-    have zb := reverse bz
-    have ⟨x', y', a', b'⟩ := reverse_eq_fields bz
+      : bz.reverse.x = bz.y ∧
+        bz.reverse.y = bz.x ∧
+        bz.reverse.a = bz.b ∧
+        bz.reverse.b = bz.a ∧
+        bz.rhs = bz.reverse.rhs := by
+    have ⟨x', y', a', b'⟩ := bz.reverse_eq_fields
     unfold rhs rhs_int
     rw [x', y', a', b']
     simp [Int.add_comm]
 
-  theorem rhs_le_x (bz : Bezout) : (rhs bz) ≤ bz.x := by
+  theorem rhs_le_x (bz : Bezout) : bz.rhs ≤ bz.x := by
     apply Int.ofNat_le.mp
-    rw [rhs_equals_rhs_int bz]
+    rw [bz.rhs_equals_rhs_int]
     let d := bz.a * bz.x + bz.b * bz.y
-    have : rhs_int bz = d := by trivial
+    have : bz.rhs_int = d := by trivial
     rw [this]
     false_or_by_contra
     have : bz.x > 0 := bz.nonzero.left
@@ -178,17 +182,17 @@ namespace Bezout
     have : d ≤ bz.x := by omega
     contradiction
 
-  theorem rhs_le_y (bz : Bezout) : (rhs bz) ≤ bz.y := by
+  theorem rhs_le_y (bz : Bezout) : bz.rhs ≤ bz.y := by
     have ⟨hx, _, _, _, hrhs⟩ := reverse_eq bz
     rw [hrhs, ← hx]
-    exact rhs_le_x (reverse bz)
+    exact rhs_le_x bz.reverse
 
-  theorem rhs_divides_x (bz : Bezout) : Divides (rhs bz) bz.x := by
-    let d := rhs bz
-    let ⟨q, r, hLt, hEq⟩ := residual_division bz.x d (rhs_positive bz)
+  theorem rhs_divides_x (bz : Bezout) : Divides bz.rhs bz.x := by
+    let d := bz.rhs
+    let ⟨q, r, hLt, hEq⟩ := residual_division bz.x d bz.rhs_positive
     have hEq : ((q : Int) * (d : Int)) + (r : Int) = (bz.x : Int) := by omega
 
-    rw [rhs_equals_rhs_int bz] at hEq
+    rw [bz.rhs_equals_rhs_int] at hEq
     unfold rhs_int at hEq
 
     let a' := (q * bz.a - 1) * -1
@@ -200,7 +204,7 @@ namespace Bezout
       have : r ≥ d := by
         apply Int.ofNat_le.mp
         unfold d
-        rw [rhs_equals_rhs_int bz]
+        rw [bz.rhs_equals_rhs_int]
         rw [rFormula]
         apply bz.minimal a' b'
         grind
@@ -208,58 +212,58 @@ namespace Bezout
 
     have hQD : q * d = bz.x := by omega
     -- The k we have is q, and we need to prove q <= bz.x and q * d = bz.x
-    have : d > 0 := rhs_positive bz
-    have bound : q ≤ bz.x := hQD ▸ Nat.le_mul_of_pos_right q this
+    have bound : q ≤ bz.x := hQD ▸ Nat.le_mul_of_pos_right q bz.rhs_positive
     rw [Nat.mul_comm q d] at hQD
     exact ⟨q, bound, hQD⟩
 
-  theorem rhs_divides_y (bz : Bezout) : Divides (rhs bz) bz.y := by
-    have ⟨hx, _, _, _, hrhs⟩ := reverse_eq bz
+  theorem rhs_divides_y (bz : Bezout) : Divides bz.rhs bz.y := by
+    have ⟨hx, _, _, _, hrhs⟩ := bz.reverse_eq
     rw [hrhs, ← hx]
-    exact rhs_divides_x (reverse bz)
+    exact bz.reverse.rhs_divides_x
 
-  theorem prime_rhs (bz : Bezout) (h : Prime bz.x) : ((rhs bz) = 1) ∨ ((rhs bz) = bz.x) := by
-    by_cases (rhs bz) = 1
+  theorem prime_rhs (bz : Bezout) (h : Prime bz.x) : (bz.rhs = 1) ∨ (bz.rhs = bz.x) := by
+    by_cases bz.rhs = 1
     · apply Or.inl
       assumption
     · apply Or.inr
       false_or_by_contra
       have divides := rhs_divides_x bz
-      have : (rhs bz) > 1 ∧ (rhs bz) < bz.x := by grind [rhs_positive bz, rhs_le_x bz]
+      have : bz.rhs > 1 ∧ bz.rhs < bz.x := by grind [bz.rhs_positive, bz.rhs_le_x]
       apply h.right
       repeat trivial
 
-  theorem nondivisible_prime_rhs (bz : Bezout) (h1 : Prime bz.x) (h2 : ¬ Divides bz.x bz.y) : (rhs bz) = 1 := by
+  theorem nondivisible_prime_rhs (bz : Bezout) (h1 : Prime bz.x) (h2 : ¬ Divides bz.x bz.y) : bz.rhs = 1 := by
     cases prime_rhs bz h1
     · trivial
-    · have : Divides (rhs bz) bz.y := rhs_divides_y (bz)
-      rw [‹(rhs bz) = bz.x›] at this
+    · have : Divides bz.x bz.y := by
+        rw [← ‹bz.rhs = bz.x›]
+        exact bz.rhs_divides_y
       contradiction
 
   private theorem common_divisor_rhs
       (bz : Bezout)
       (n : Nat)
       (h : CommonDivisor n bz.x bz.y)
-      : Divides n (rhs bz) := by
+      : Divides n bz.rhs := by
     let ⟨rx, rxBound, hrx⟩ := h.left
     let ⟨ry, ryBound, hry⟩ := h.right
-    have : rhs_int bz = bz.a * (n * rx) + bz.b * (n * ry) := by
+    have : bz.rhs_int = bz.a * (n * rx) + bz.b * (n * ry) := by
       simp [rhs_int, ← hrx, ← hry]
     let c := bz.a * rx + bz.b * ry
-    have hnc : rhs_int bz = n * c := by grind
-    have : rhs_int bz > 0 := by grind [rhs_int, bz.positive]
+    have hnc : bz.rhs_int = n * c := by grind
+    have : bz.rhs_int > 0 := by grind [rhs_int, bz.positive]
     have : c > 0 := by
       false_or_by_contra
-      have : rhs_int bz ≤ 0 := by
+      have : bz.rhs_int ≤ 0 := by
         rw [hnc]
         exact Int.mul_nonpos_of_nonneg_of_nonpos (by omega) (by omega)
       grind
     let cNat := Int.toNat c
-    have : n * cNat = (rhs bz) := by grind [bz.rhs_equals_rhs_int]
-    have : cNat ≤ (rhs bz) := by cases n <;> grind
+    have : n * cNat = bz.rhs := by grind [bz.rhs_equals_rhs_int]
+    have : cNat ≤ bz.rhs := by cases n <;> grind
     exact ⟨cNat, by trivial⟩
 
-  theorem rhs_is_gcd (bz : Bezout) : GCD (rhs bz) bz.x bz.y := by
+  theorem rhs_is_gcd (bz : Bezout) : GCD bz.rhs bz.x bz.y := by
     constructor
     exact ⟨bz.rhs_divides_x, bz.rhs_divides_y⟩
     intros n nCommon
@@ -618,7 +622,7 @@ namespace PrimeDecomp
       cases prime_product_unsplittable head tail.prod p ⟨by assumption, by assumption⟩ h1 this
       · have : p = head := divides_primes_eq p head h1 (by grind [pd.primes]) ‹Divides p head›
         grind
-      · let ⟨newPD, hEq⟩ := tail_decomp pd head tail hPd
+      · let ⟨newPD, hEq⟩ := pd.tail_decomp head tail hPd
         have : newPD.n < pd.n := by
           rw [← newPD.prod, hEq]
           rw [← pd.prod, hPd]
@@ -698,8 +702,8 @@ namespace PrimeDecomp
           grind [diff_head_diff_n]
 
         -- Recursive case where the first elements match.
-        let ⟨newPD1, hsplit1⟩ := tail_decomp pd1 head1 tail1 hPd1
-        let ⟨newPD2, hsplit2⟩ := tail_decomp pd2 head2 tail2 hPd2
+        let ⟨newPD1, hsplit1⟩ := pd1.tail_decomp head1 tail1 hPd1
+        let ⟨newPD2, hsplit2⟩ := pd2.tail_decomp head2 tail2 hPd2
         have : pd1.n = head1 * newPD1.n := by grind [newPD1.prod, pd1.prod]
         have : pd2.n = head2 * newPD2.n := by grind [newPD2.prod, pd2.prod]
         have : 1 < head1 := by grind [(pd1.primes head1 (by grind)).left]
@@ -720,3 +724,57 @@ namespace PrimeDecomp
   termination_by pd1.n
 
 end PrimeDecomp
+
+def euclid_algorithm (a b : Nat) : Nat :=
+  if a < b then
+    euclid_algorithm b a
+  else
+    if _ : b = 0 then
+      a
+    else
+      have : a % b < b := Nat.mod_lt a (show b > 0 by omega)
+      euclid_algorithm b (a % b)
+termination_by b
+
+private theorem mod_division (x a b : Nat) (h1 : Divides x b) (h2 : Divides x (a % b)) : Divides x a := by
+  by_cases hx0 : x = 0
+  -- In this case, b must be zero, and (a % b) must be zero.
+  have : b = 0 := zero_divides_only_zero b (hx0 ▸ h1)
+  have : a % b = 0 := zero_divides_only_zero (a % b) (hx0 ▸ h2)
+  have : a = 0 := by grind
+  rw [this]
+  exact everything_divides_zero x
+
+  -- Other case: we have ruled out that x is 0.
+  have : 0 < x := by omega
+
+  let ⟨rb, rBBound, hb⟩ := h1
+  let ⟨ra, rABound, ha⟩ := h2
+  let q := a / b
+  have : a = q * (x * rb) + x * ra := by
+    simp [hb, ha]
+    grind [Nat.mod_add_div]
+  let r := q * rb + ra
+  have : x * r = a := by grind
+  have : r ≤ a := by cases x <;> grind
+  constructor
+  trivial
+
+theorem euclid_algorithm_divides (a b : Nat) : CommonDivisor (euclid_algorithm a b) a b := by
+  by_cases h : a < b
+  · unfold euclid_algorithm
+    simp [h]
+    have h1 : CommonDivisor (euclid_algorithm b a) b a := euclid_algorithm_divides b a
+    exact ⟨h1.right, h1.left⟩
+  · unfold euclid_algorithm
+    simp [h]
+    by_cases h1 : b = 0
+    · simp [h1]
+      constructor
+      grind [self_divides_self]
+      exact everything_divides_zero a
+    · simp [h1]
+      have : a % b < b := Nat.mod_lt a (show b > 0 by omega)
+      have ⟨db, daModB⟩ := euclid_algorithm_divides b (a % b)
+      let x := euclid_algorithm b (a % b)
+      exact ⟨mod_division x a b db daModB, by trivial⟩
